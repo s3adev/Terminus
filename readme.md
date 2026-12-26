@@ -107,6 +107,214 @@ Terminus has been tested on these device/build pairs:
 | iPhone 18 Pro (`iPhone19,2`) | 27.0.1 | `24A446` |
 | iPhone Duo (`iPhone19,4`) | 27.1 | `24A94425` |
 
+### Supported devices and versions
+
+Every A13 through A20 Pro device on every affected iOS release (27.0 through
+27.2.1) has exact-build offsets generated offline from its own firmware
+kernelcache with the OffsetFinder2 `terminus_profile.py` tool. The generated
+profiles live in `sources/krw/generated_profiles.inc` and compile directly into
+`kProfiles` in `sources/krw/target_profile.m`; the app never downloads an IPSW
+or runs the offset tool at runtime. It selects the exact machine/build row,
+fetches that build's kernelcache for KASLR as before, and runs KRW. The same
+device list is also exposed through `KRWSupportedDevices()` /
+`KRWSupportedDeviceFind()`.
+
+Every supported device/version/build combination (191 profiles):
+
+| Device | Identifier | Chip | iOS version | Build |
+| --- | --- | --- | --- | --- |
+| iPad (WiFi, 9th generation) | `iPad12,1` | A13 | 27.0 | `24A437` |
+| iPad (WiFi, 9th generation) | `iPad12,1` | A13 | 27.0.1 | `24A446` |
+| iPad (WiFi, 9th generation) | `iPad12,1` | A13 | 27.2 | `24B119` |
+| iPad (WiFi, 9th generation) | `iPad12,1` | A13 | 27.2.1 | `24B156` |
+| iPad (Cellular, 9th generation) | `iPad12,2` | A13 | 27.0 | `24A437` |
+| iPad (Cellular, 9th generation) | `iPad12,2` | A13 | 27.0.1 | `24A446` |
+| iPad (Cellular, 9th generation) | `iPad12,2` | A13 | 27.2 | `24B119` |
+| iPad (Cellular, 9th generation) | `iPad12,2` | A13 | 27.2.1 | `24B156` |
+| iPhone 11 | `iPhone12,1` | A13 | 27.0 | `24A437` |
+| iPhone 11 | `iPhone12,1` | A13 | 27.0.1 | `24A446` |
+| iPhone 11 | `iPhone12,1` | A13 | 27.2 | `24B119` |
+| iPhone 11 | `iPhone12,1` | A13 | 27.2.1 | `24B156` |
+| iPhone 11 Pro | `iPhone12,3` | A13 | 27.0 | `24A437` |
+| iPhone 11 Pro | `iPhone12,3` | A13 | 27.0.1 | `24A446` |
+| iPhone 11 Pro | `iPhone12,3` | A13 | 27.2 | `24B119` |
+| iPhone 11 Pro | `iPhone12,3` | A13 | 27.2.1 | `24B156` |
+| iPhone 11 Pro Max | `iPhone12,5` | A13 | 27.0 | `24A437` |
+| iPhone 11 Pro Max | `iPhone12,5` | A13 | 27.0.1 | `24A446` |
+| iPhone 11 Pro Max | `iPhone12,5` | A13 | 27.2 | `24B119` |
+| iPhone 11 Pro Max | `iPhone12,5` | A13 | 27.2.1 | `24B156` |
+| iPhone SE (2020) | `iPhone12,8` | A13 | 27.0 | `24A437` |
+| iPhone SE (2020) | `iPhone12,8` | A13 | 27.0.1 | `24A446` |
+| iPhone SE (2020) | `iPhone12,8` | A13 | 27.2 | `24B119` |
+| iPhone SE (2020) | `iPhone12,8` | A13 | 27.2.1 | `24B156` |
+| iPad Air 4 (WiFi) | `iPad13,1` | A14 | 27.0 | `24A437` |
+| iPad Air 4 (WiFi) | `iPad13,1` | A14 | 27.0.1 | `24A446` |
+| iPad Air 4 (WiFi) | `iPad13,1` | A14 | 27.2 | `24B119` |
+| iPad Air 4 (WiFi) | `iPad13,1` | A14 | 27.2.1 | `24B156` |
+| iPad Air 4 (Cellular) | `iPad13,2` | A14 | 27.0 | `24A437` |
+| iPad Air 4 (Cellular) | `iPad13,2` | A14 | 27.0.1 | `24A446` |
+| iPad Air 4 (Cellular) | `iPad13,2` | A14 | 27.2 | `24B119` |
+| iPad Air 4 (Cellular) | `iPad13,2` | A14 | 27.2.1 | `24B156` |
+| iPad (WiFi, 10th generation) | `iPad13,18` | A14 | 27.0 | `24A437` |
+| iPad (WiFi, 10th generation) | `iPad13,18` | A14 | 27.0.1 | `24A446` |
+| iPad (WiFi, 10th generation) | `iPad13,18` | A14 | 27.2 | `24B119` |
+| iPad (WiFi, 10th generation) | `iPad13,18` | A14 | 27.2.1 | `24B156` |
+| iPad (Cellular, 10th generation) | `iPad13,19` | A14 | 27.0 | `24A437` |
+| iPad (Cellular, 10th generation) | `iPad13,19` | A14 | 27.0.1 | `24A446` |
+| iPad (Cellular, 10th generation) | `iPad13,19` | A14 | 27.2 | `24B119` |
+| iPad (Cellular, 10th generation) | `iPad13,19` | A14 | 27.2.1 | `24B156` |
+| iPhone 12 mini | `iPhone13,1` | A14 | 27.0 | `24A437` |
+| iPhone 12 mini | `iPhone13,1` | A14 | 27.0.1 | `24A446` |
+| iPhone 12 mini | `iPhone13,1` | A14 | 27.2 | `24B119` |
+| iPhone 12 mini | `iPhone13,1` | A14 | 27.2.1 | `24B156` |
+| iPhone 12 | `iPhone13,2` | A14 | 27.0 | `24A437` |
+| iPhone 12 | `iPhone13,2` | A14 | 27.0.1 | `24A446` |
+| iPhone 12 | `iPhone13,2` | A14 | 27.2 | `24B119` |
+| iPhone 12 | `iPhone13,2` | A14 | 27.2.1 | `24B156` |
+| iPhone 12 Pro | `iPhone13,3` | A14 | 27.0 | `24A437` |
+| iPhone 12 Pro | `iPhone13,3` | A14 | 27.0.1 | `24A446` |
+| iPhone 12 Pro | `iPhone13,3` | A14 | 27.2 | `24B119` |
+| iPhone 12 Pro | `iPhone13,3` | A14 | 27.2.1 | `24B156` |
+| iPhone 12 Pro Max | `iPhone13,4` | A14 | 27.0 | `24A437` |
+| iPhone 12 Pro Max | `iPhone13,4` | A14 | 27.0.1 | `24A446` |
+| iPhone 12 Pro Max | `iPhone13,4` | A14 | 27.2 | `24B119` |
+| iPhone 12 Pro Max | `iPhone13,4` | A14 | 27.2.1 | `24B156` |
+| iPad mini 6 (WiFi) | `iPad14,1` | A15 | 27.0 | `24A437` |
+| iPad mini 6 (WiFi) | `iPad14,1` | A15 | 27.0.1 | `24A446` |
+| iPad mini 6 (WiFi) | `iPad14,1` | A15 | 27.2 | `24B119` |
+| iPad mini 6 (WiFi) | `iPad14,1` | A15 | 27.2.1 | `24B156` |
+| iPad mini 6 (Cellular) | `iPad14,2` | A15 | 27.0 | `24A437` |
+| iPad mini 6 (Cellular) | `iPad14,2` | A15 | 27.0.1 | `24A446` |
+| iPad mini 6 (Cellular) | `iPad14,2` | A15 | 27.2 | `24B119` |
+| iPad mini 6 (Cellular) | `iPad14,2` | A15 | 27.2.1 | `24B156` |
+| iPhone 13 Pro | `iPhone14,2` | A15 | 27.0 | `24A437` |
+| iPhone 13 Pro | `iPhone14,2` | A15 | 27.0.1 | `24A446` |
+| iPhone 13 Pro | `iPhone14,2` | A15 | 27.2 | `24B119` |
+| iPhone 13 Pro | `iPhone14,2` | A15 | 27.2.1 | `24B156` |
+| iPhone 13 Pro Max | `iPhone14,3` | A15 | 27.0 | `24A437` |
+| iPhone 13 Pro Max | `iPhone14,3` | A15 | 27.0.1 | `24A446` |
+| iPhone 13 Pro Max | `iPhone14,3` | A15 | 27.2 | `24B119` |
+| iPhone 13 Pro Max | `iPhone14,3` | A15 | 27.2.1 | `24B156` |
+| iPhone 13 mini | `iPhone14,4` | A15 | 27.0 | `24A437` |
+| iPhone 13 mini | `iPhone14,4` | A15 | 27.0.1 | `24A446` |
+| iPhone 13 mini | `iPhone14,4` | A15 | 27.2 | `24B119` |
+| iPhone 13 mini | `iPhone14,4` | A15 | 27.2.1 | `24B156` |
+| iPhone 13 | `iPhone14,5` | A15 | 27.0 | `24A437` |
+| iPhone 13 | `iPhone14,5` | A15 | 27.0.1 | `24A446` |
+| iPhone 13 | `iPhone14,5` | A15 | 27.2 | `24B119` |
+| iPhone 13 | `iPhone14,5` | A15 | 27.2.1 | `24B156` |
+| iPhone SE (3rd generation) | `iPhone14,6` | A15 | 27.0 | `24A437` |
+| iPhone SE (3rd generation) | `iPhone14,6` | A15 | 27.0.1 | `24A446` |
+| iPhone SE (3rd generation) | `iPhone14,6` | A15 | 27.2 | `24B119` |
+| iPhone SE (3rd generation) | `iPhone14,6` | A15 | 27.2.1 | `24B156` |
+| iPhone 14 | `iPhone14,7` | A15 | 27.0 | `24A437` |
+| iPhone 14 | `iPhone14,7` | A15 | 27.0.1 | `24A446` |
+| iPhone 14 | `iPhone14,7` | A15 | 27.2 | `24B119` |
+| iPhone 14 | `iPhone14,7` | A15 | 27.2.1 | `24B156` |
+| iPhone 14 Plus | `iPhone14,8` | A15 | 27.0 | `24A437` |
+| iPhone 14 Plus | `iPhone14,8` | A15 | 27.0.1 | `24A446` |
+| iPhone 14 Plus | `iPhone14,8` | A15 | 27.2 | `24B119` |
+| iPhone 14 Plus | `iPhone14,8` | A15 | 27.2.1 | `24B156` |
+| iPad (A16, WiFi) | `iPad15,7` | A16 | 27.0 | `24A437` |
+| iPad (A16, WiFi) | `iPad15,7` | A16 | 27.0.1 | `24A446` |
+| iPad (A16, WiFi) | `iPad15,7` | A16 | 27.2 | `24B119` |
+| iPad (A16, WiFi) | `iPad15,7` | A16 | 27.2.1 | `24B156` |
+| iPad (A16, Cellular) | `iPad15,8` | A16 | 27.0 | `24A437` |
+| iPad (A16, Cellular) | `iPad15,8` | A16 | 27.0.1 | `24A446` |
+| iPad (A16, Cellular) | `iPad15,8` | A16 | 27.2 | `24B119` |
+| iPad (A16, Cellular) | `iPad15,8` | A16 | 27.2.1 | `24B156` |
+| iPhone 14 Pro | `iPhone15,2` | A16 | 27.0 | `24A437` |
+| iPhone 14 Pro | `iPhone15,2` | A16 | 27.0.1 | `24A446` |
+| iPhone 14 Pro | `iPhone15,2` | A16 | 27.2 | `24B119` |
+| iPhone 14 Pro | `iPhone15,2` | A16 | 27.2.1 | `24B156` |
+| iPhone 14 Pro Max | `iPhone15,3` | A16 | 27.0 | `24A437` |
+| iPhone 14 Pro Max | `iPhone15,3` | A16 | 27.0.1 | `24A446` |
+| iPhone 14 Pro Max | `iPhone15,3` | A16 | 27.2 | `24B119` |
+| iPhone 14 Pro Max | `iPhone15,3` | A16 | 27.2.1 | `24B156` |
+| iPhone 15 | `iPhone15,4` | A16 | 27.0 | `24A437` |
+| iPhone 15 | `iPhone15,4` | A16 | 27.0.1 | `24A446` |
+| iPhone 15 | `iPhone15,4` | A16 | 27.2 | `24B119` |
+| iPhone 15 | `iPhone15,4` | A16 | 27.2.1 | `24B156` |
+| iPhone 15 Plus | `iPhone15,5` | A16 | 27.0 | `24A437` |
+| iPhone 15 Plus | `iPhone15,5` | A16 | 27.0.1 | `24A446` |
+| iPhone 15 Plus | `iPhone15,5` | A16 | 27.2 | `24B119` |
+| iPhone 15 Plus | `iPhone15,5` | A16 | 27.2.1 | `24B156` |
+| iPad mini (A17 Pro, WiFi) | `iPad16,1` | A17PRO | 27.0 | `24A437` |
+| iPad mini (A17 Pro, WiFi) | `iPad16,1` | A17PRO | 27.0.1 | `24A446` |
+| iPad mini (A17 Pro, WiFi) | `iPad16,1` | A17PRO | 27.2 | `24B119` |
+| iPad mini (A17 Pro, WiFi) | `iPad16,1` | A17PRO | 27.2.1 | `24B156` |
+| iPad mini (A17 Pro, Cellular) | `iPad16,2` | A17PRO | 27.0 | `24A437` |
+| iPad mini (A17 Pro, Cellular) | `iPad16,2` | A17PRO | 27.0.1 | `24A446` |
+| iPad mini (A17 Pro, Cellular) | `iPad16,2` | A17PRO | 27.2 | `24B119` |
+| iPad mini (A17 Pro, Cellular) | `iPad16,2` | A17PRO | 27.2.1 | `24B156` |
+| iPhone 15 Pro | `iPhone16,1` | A17PRO | 27.0 | `24A437` |
+| iPhone 15 Pro | `iPhone16,1` | A17PRO | 27.0.1 | `24A446` |
+| iPhone 15 Pro | `iPhone16,1` | A17PRO | 27.2 | `24B119` |
+| iPhone 15 Pro | `iPhone16,1` | A17PRO | 27.2.1 | `24B156` |
+| iPhone 15 Pro Max | `iPhone16,2` | A17PRO | 27.0 | `24A437` |
+| iPhone 15 Pro Max | `iPhone16,2` | A17PRO | 27.0.1 | `24A446` |
+| iPhone 15 Pro Max | `iPhone16,2` | A17PRO | 27.2 | `24B119` |
+| iPhone 15 Pro Max | `iPhone16,2` | A17PRO | 27.2.1 | `24B156` |
+| iPhone 16 Pro | `iPhone17,1` | A18PRO | 27.0 | `24A437` |
+| iPhone 16 Pro | `iPhone17,1` | A18PRO | 27.0.1 | `24A446` |
+| iPhone 16 Pro | `iPhone17,1` | A18PRO | 27.2 | `24B119` |
+| iPhone 16 Pro | `iPhone17,1` | A18PRO | 27.2.1 | `24B156` |
+| iPhone 16 Pro Max | `iPhone17,2` | A18PRO | 27.0 | `24A437` |
+| iPhone 16 Pro Max | `iPhone17,2` | A18PRO | 27.0.1 | `24A446` |
+| iPhone 16 Pro Max | `iPhone17,2` | A18PRO | 27.2 | `24B119` |
+| iPhone 16 Pro Max | `iPhone17,2` | A18PRO | 27.2.1 | `24B156` |
+| iPhone 16 | `iPhone17,3` | A18 | 27.0 | `24A437` |
+| iPhone 16 | `iPhone17,3` | A18 | 27.0.1 | `24A446` |
+| iPhone 16 | `iPhone17,3` | A18 | 27.2 | `24B119` |
+| iPhone 16 | `iPhone17,3` | A18 | 27.2.1 | `24B156` |
+| iPhone 16 Plus | `iPhone17,4` | A18 | 27.0 | `24A437` |
+| iPhone 16 Plus | `iPhone17,4` | A18 | 27.0.1 | `24A446` |
+| iPhone 16 Plus | `iPhone17,4` | A18 | 27.2 | `24B119` |
+| iPhone 16 Plus | `iPhone17,4` | A18 | 27.2.1 | `24B156` |
+| iPhone 16e | `iPhone17,5` | A18 | 27.0 | `24A437` |
+| iPhone 16e | `iPhone17,5` | A18 | 27.0.1 | `24A446` |
+| iPhone 16e | `iPhone17,5` | A18 | 27.2 | `24B119` |
+| iPhone 16e | `iPhone17,5` | A18 | 27.2.1 | `24B156` |
+| iPhone 17 Pro | `iPhone18,1` | A19PRO | 27.0 | `24A437` |
+| iPhone 17 Pro | `iPhone18,1` | A19PRO | 27.0.1 | `24A446` |
+| iPhone 17 Pro | `iPhone18,1` | A19PRO | 27.2 | `24B119` |
+| iPhone 17 Pro | `iPhone18,1` | A19PRO | 27.2.1 | `24B156` |
+| iPhone 17 Pro Max | `iPhone18,2` | A19PRO | 27.0 | `24A437` |
+| iPhone 17 Pro Max | `iPhone18,2` | A19PRO | 27.0.1 | `24A446` |
+| iPhone 17 Pro Max | `iPhone18,2` | A19PRO | 27.2 | `24B119` |
+| iPhone 17 Pro Max | `iPhone18,2` | A19PRO | 27.2.1 | `24B156` |
+| iPhone Air | `iPhone18,4` | A19PRO | 27.0 | `24A437` |
+| iPhone Air | `iPhone18,4` | A19PRO | 27.0.1 | `24A446` |
+| iPhone Air | `iPhone18,4` | A19PRO | 27.2 | `24B119` |
+| iPhone Air | `iPhone18,4` | A19PRO | 27.2.1 | `24B156` |
+| iPhone 17 | `iPhone18,3` | A19 | 27.0 | `24A437` |
+| iPhone 17 | `iPhone18,3` | A19 | 27.0.1 | `24A446` |
+| iPhone 17 | `iPhone18,3` | A19 | 27.2 | `24B119` |
+| iPhone 17 | `iPhone18,3` | A19 | 27.2.1 | `24B156` |
+| iPhone 17e | `iPhone18,5` | A19 | 27.0 | `24A437` |
+| iPhone 17e | `iPhone18,5` | A19 | 27.0.1 | `24A446` |
+| iPhone 17e | `iPhone18,5` | A19 | 27.2 | `24B119` |
+| iPhone 17e | `iPhone18,5` | A19 | 27.2.1 | `24B156` |
+| iPad mini (A20 Pro, WiFi) | `iPad19,1` | A20PRO | 27.2 | `24B8120` |
+| iPad mini (A20 Pro, WiFi) | `iPad19,1` | A20PRO | 27.2.1 | `24B8156` |
+| iPad mini (A20 Pro, Cellular) | `iPad19,2` | A20PRO | 27.2 | `24B8120` |
+| iPad mini (A20 Pro, Cellular) | `iPad19,2` | A20PRO | 27.2.1 | `24B8156` |
+| iPhone 18 Pro | `iPhone19,2` | A20PRO | 27.0 | `24A437` |
+| iPhone 18 Pro | `iPhone19,2` | A20PRO | 27.0.1 | `24A446` |
+| iPhone 18 Pro | `iPhone19,2` | A20PRO | 27.2 | `24B119` |
+| iPhone 18 Pro | `iPhone19,2` | A20PRO | 27.2.1 | `24B156` |
+| iPhone 18 Pro Max (US) | `iPhone19,3` | A20PRO | 27.0 | `24A437` |
+| iPhone 18 Pro Max (US) | `iPhone19,3` | A20PRO | 27.0.1 | `24A446` |
+| iPhone 18 Pro Max (US) | `iPhone19,3` | A20PRO | 27.2 | `24B119` |
+| iPhone 18 Pro Max (US) | `iPhone19,3` | A20PRO | 27.2.1 | `24B156` |
+| iPhone Duo | `iPhone19,4` | A20PRO | 27.1 | `24A94425` |
+| iPhone Duo | `iPhone19,4` | A20PRO | 27.2 | `24B91020` |
+| iPhone Duo | `iPhone19,4` | A20PRO | 27.2.1 | `24B91034` |
+| iPhone 18 Pro Max | `iPhone19,7` | A20PRO | 27.0 | `24A437` |
+| iPhone 18 Pro Max | `iPhone19,7` | A20PRO | 27.0.1 | `24A446` |
+| iPhone 18 Pro Max | `iPhone19,7` | A20PRO | 27.2 | `24B119` |
+| iPhone 18 Pro Max | `iPhone19,7` | A20PRO | 27.2.1 | `24B156` |
+
 Bringing up a target means deriving its kernel addresses, scratch and copyout
 layout, ANE subtype and plane geometry, then adapting native HWX carriers and
 validating their reads, writes and cleanup on hardware. Derivation records are
@@ -144,6 +352,10 @@ I/O proof and acknowledged bulk session were all verified on the exact build.
   by wh1te4ever.
 - [Dopamine](https://github.com/opa334/Dopamine) by opa334.
 - [libkrw](https://github.com/Siguza/libkrw) by Siguza.
+- [OffsetFinder2](https://github.com/c22dev/OffsetFinder2) by Constantin Clerc
+  ([c22dev](https://github.com/c22dev)), GPL-3.0, for the offline target-offset
+  generator used to produce `sources/krw/generated_profiles.inc`. OffsetFinder2
+  credits Revealer-team, 0xjohnny, and freedomtan/coreml_to_ane_hwx.
 
 ## License
 

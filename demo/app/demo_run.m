@@ -140,6 +140,24 @@ void RemoteCallRun(void (^phase)(DemoPhase))
         DemoLog([NSString stringWithFormat:@"krw ready slide=%#llx base=%#llx",
             info.kernelSlide, info.kernelBase]);
 
+        if (target == RCDemoTargetGenericGenerated) {
+            // Generic device/build: offsets come from the precomputed table.
+            // Verify kernel R/W with the public KRW probe instead of an
+            // unvalidated RemoteCall layout.
+            int probe = krw_run_probe();
+            if (probe != KRWStatusOK) {
+                DemoLog([NSString stringWithFormat:
+                    @"KRW probe failed for %@/%@: %@",
+                    machine, build, krw_last_error()]);
+                report(DemoPhaseFailed);
+                return;
+            }
+            DemoLog([NSString stringWithFormat:
+                @"KRW probe passed for %@/%@", machine, build]);
+            report(DemoPhaseDone);
+            return;
+        }
+
         BOOL x1RemoteCall = target == RCDemoTargetDuo24A94425 ||
             target == RCDemoTargetX1Phone24A446;
         BOOL passed = x1RemoteCall ? RunDuo(report) :

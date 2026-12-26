@@ -64,4 +64,21 @@ KRWTargetProfileFind(NSString *machine, NSString *build);
 
 FOUNDATION_EXPORT NSString *KRWTargetProfileName(const KRWTargetProfile *profile);
 
+// Device/OS matrix advertised by the Terminus project for the ANE parser bug.
+// Every A13 through A20 Pro device is supported across its affected iOS
+// 27.0 - 27.2.1 range (patched in iOS 27.3). A row is informational: an
+// exact-build KRWTargetProfile is still required before KRW can initialize.
+typedef struct {
+    const char *machine;
+    const char *name;
+    const char *chip;
+    const char *minimumOS;
+    const char *maximumOS;
+} KRWSupportedDevice;
+
+FOUNDATION_EXPORT const KRWSupportedDevice *KRWSupportedDevices(size_t * _Nullable count);
+FOUNDATION_EXPORT const KRWSupportedDevice *_Nullable
+KRWSupportedDeviceFind(NSString *machine);
+FOUNDATION_EXPORT NSString *KRWSupportedDeviceVersionRange(const KRWSupportedDevice *device);
+
 NS_ASSUME_NONNULL_END

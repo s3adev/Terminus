@@ -27,7 +27,7 @@ def main() -> None:
     for name, digest in TEMPLATES.items():
         assert hashlib.sha256((RESOURCES / name).read_bytes()).hexdigest() == digest
 
-    profiles = read(KRW / "target_profile.m")
+    profiles = read(KRW / "target_profile.m") + read(KRW / "generated_profiles.inc")
     for machine, build in (
         ("iPad16,1", "24B156"),
         ("iPhone12,1", "24B156"),
@@ -83,6 +83,44 @@ def main() -> None:
     assert "research that helped exploit the" in readme
     assert "helped me exploit" not in readme
     assert readme.index("[Alfie CG]") > readme.index("### Additional credits")
+
+    profiles = read(KRW / "target_profile.m")
+    header = read(KRW / "target_profile.h")
+    generated = read(KRW / "generated_profiles.inc")
+    assert '#include "generated_profiles.inc"' in profiles
+    assert "KRWSupportedDevice" in header
+    assert "KRWSupportedDevices(" in header
+    assert "KRWSupportedDeviceFind(" in header
+    assert "KRWSupportedDeviceVersionRange(" in header
+    assert "kSupportedDevices[]" in profiles
+    assert profiles.count('    {"') >= 49
+    assert generated.count('.identifier = "') == 191
+    assert generated.count('.machine = "') == 191
+    assert generated.count('.build = "') == 191
+    assert generated.count('.staticKernelBase =') == 191
+    assert generated.count('.readTemplate =') == 191
+    for token in (
+        'ipad12,1-24A437', 'iphone12,1-24A437', 'iphone12,8-24B156',
+        'iphone14,2-24A446', 'iphone15,4-24B156', 'iphone15,4-24A437',
+        'ipad16,1-24B156', 'iphone17,5-24B119', 'iphone18,1-24A446',
+        'iphone19,2-24B156', 'iphone19,4-24B91034', 'ipad19,2-24B8156',
+    ):
+        assert f'.identifier = "{token}"' in generated
+    assert 'read_s4_template' in generated and 'zero_s4_template' in generated
+    assert 'read_s5_template' in generated and 'zero_s5_template' in generated
+    assert 'read_s6_template' in generated and 'zero_s6_template' in generated
+    assert 'read_s9_template' in generated and 'zero_s9_template' in generated
+    assert 'read_s10_template' in generated and 'zero_s10_template' in generated
+    assert "OffsetFinder2" in generated and "GPL-3.0" in generated
+    assert "Supported devices and versions" in readme
+    assert "c22dev/OffsetFinder2" in readme
+    assert "191" in readme
+    assert readme.count("| `iPhone") + readme.count("| `iPad") >= 191
+    for value in ("27.0", "27.0.1", "27.1", "27.2", "27.2.1", "24A437", "24B91034"):
+        assert value in readme
+    for prefix in ("read", "zero"):
+        for subtype in ("s4", "s5", "s6", "s9", "s10"):
+            assert (RESOURCES / f"{prefix}_{subtype}_template.hwx").is_file()
 
     print("PASS")
 

@@ -54,6 +54,26 @@ def main() -> None:
     for value in ("0xfffffe000b7c8840", "0xfffffe000b87f948"):
         assert value in offsets
 
+    assert "RCDemoTargetGenericGenerated" in targets
+    assert "RCDemoTargetGenericGenerated" in runner
+    assert "KRWTargetProfileFind(machine, build)" in targets
+    assert "krw_run_probe()" in runner
+    assert "generated_profiles.inc" in project
+    for template_name in (
+        "read_s4_template.hwx", "read_s5_template.hwx", "read_s6_template.hwx",
+        "read_s9_template.hwx", "read_s10_template.hwx",
+        "zero_s4_template.hwx", "zero_s5_template.hwx", "zero_s6_template.hwx",
+        "zero_s9_template.hwx", "zero_s10_template.hwx",
+    ):
+        assert f"{template_name} in Resources" in project
+    for absent in ("koffset_gen", "offsetgen", "KOffsetGenerate"):
+        assert absent not in runner and absent not in targets and absent not in project
+    readme = read(ROOT.parent / "readme.md")
+    assert readme.count("| `iPhone") + readme.count("| `iPad") >= 191
+    assert "https://github.com/c22dev/OffsetFinder2" in readme
+    assert "GPL-3.0" in readme
+    assert "ghp_" not in readme and "github_pat_" not in readme
+
     print("PASS")
 
 

@@ -1,5 +1,7 @@
 #import "demo_target.h"
 
+#import "target_profile.h"
+
 #import <sys/sysctl.h>
 
 static NSString *SystemValue(const char *name)
@@ -34,6 +36,11 @@ RCDemoTarget RCDemoCurrentTarget(NSString **machineOut, NSString **buildOut)
     if ([machine isEqualToString:@"iPhone19,2"] &&
         [build isEqualToString:@"24A446"]) {
         return RCDemoTargetX1Phone24A446;
+    }
+    // Every other A13 through A20 Pro device on iOS 27.0 through 27.2.1 has a
+    // precomputed exact-build profile in generated_profiles.inc.
+    if (KRWTargetProfileFind(machine, build) != NULL) {
+        return RCDemoTargetGenericGenerated;
     }
     return RCDemoTargetUnsupported;
 }
