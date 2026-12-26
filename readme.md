@@ -108,6 +108,12 @@ fetches that build's kernelcache for KASLR as before, and runs KRW. The same
 device list is also exposed through `KRWSupportedDevices()` /
 `KRWSupportedDeviceFind()`.
 
+**Offset-generation credit:** the 191 precomputed exact-build profiles in
+`sources/krw/generated_profiles.inc` were produced with
+[OffsetFinder2](https://github.com/c22dev/OffsetFinder2) by
+[Constantin Clerc (c22dev)](https://github.com/c22dev), used under GPL-3.0.
+Terminus thanks c22dev for the tool and its `terminus_profile.py` generator.
+
 Every supported device/version/build combination (191 profiles):
 
 | Device | Identifier | Chip | iOS version | Build |
@@ -343,8 +349,9 @@ I/O proof and acknowledged bulk session were all verified on the exact build.
 - [libkrw](https://github.com/Siguza/libkrw) by Siguza.
 - [OffsetFinder2](https://github.com/c22dev/OffsetFinder2) by Constantin Clerc
   ([c22dev](https://github.com/c22dev)), GPL-3.0, for the offline target-offset
-  generator used to produce `sources/krw/generated_profiles.inc`. OffsetFinder2
-  credits Revealer-team, 0xjohnny, and freedomtan/coreml_to_ane_hwx.
+  generator (`terminus_profile.py`) used to produce all 191 precomputed
+  profiles in `sources/krw/generated_profiles.inc`. OffsetFinder2 credits
+  Revealer-team, 0xjohnny, and freedomtan/coreml_to_ane_hwx.
 
 ## License
 
