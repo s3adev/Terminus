@@ -339,6 +339,7 @@ I/O proof and acknowledged bulk session were all verified on the exact build.
 - DeepSeek V4.1 Flash 1214 for the offline offset-profile generation pipeline,
   the precomputed device/version matrix, demo static-profile routing, and
   static audits.
+- \*sea_dev why did u use ai??? BECAUSE I AINT ADDING BY HAND I COULD IF I HAD TIME
 
 ### Additional credits
 
