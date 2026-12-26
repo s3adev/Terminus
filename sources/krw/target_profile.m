@@ -2,53 +2,12 @@
 
 #import "krw.h"
 
-// Exact-build profiles only. Every entry is generated offline by the
+// Exact-build profiles only. The generated entries are produced offline by the
 // OffsetFinder2 port from the exact firmware kernelcache and checked by the
-// static audit. The app never guesses kernel addresses on an unknown target.
+// static audit; the original 24C65 entry is retained at the end of the include.
+// The app never guesses kernel addresses on an unknown target.
 static const KRWTargetProfile kProfiles[] = {
 #include "generated_profiles.inc"
-    // Original upstream profile retained for compatibility.
-    {
-        .identifier = "iphone19,4-24C65",
-        .machine = "iPhone19,4",
-        .build = "24C65",
-        .capabilities = KRWCapabilityPersistentLifecycle,
-        .staticKernelBase = 0xfffffe000700c000ULL,
-        .imageSize = 0x4a6c000ULL,
-        .traceRingBase = 0xfffffe000ba32690ULL,
-        .traceRingCounter = 0xfffffe000ba4a690ULL,
-        .scratchBase = 0xfffffe000ba47690ULL,
-        .scratchSize = 0x3000ULL,
-        .textExecBase = 0xfffffe000abf4000ULL,
-        .textExecProbeSize = 0x100000ULL,
-        .hostVMInfo64ControlBase = 0xfffffe000b7cc130ULL,
-        .hostVMInfo64DataBase = 0xfffffe000b8cd008ULL,
-        .hostVMInfo64Size = 0x1a0,
-        .readPostObjectLinkOffset = 0,
-        .readSinkLowPlane = 235,
-        .readSinkHighPlane = 236,
-        .hwxCPUSubtype = 11,
-        .readTemplate = "read_template",
-        .readTemplateSize = 65536,
-        .readTemplateSHA256 =
-            "40105d616b233d7cc629b5ab58f213d419ae00c2840d3d5771ce337b08cb1e24",
-        .writeTemplate = "write_max_template",
-        .writeTemplateSize = 81920,
-        .writeTemplateSHA256 =
-            "e42142a4703dc6f575eda8ce3b3044a77a4b35b51b22a731455c3585d188e280",
-        .writeLowPlane = 0,
-        .writeHighPlane = 0,
-        .exactBindVectorOffset = 0,
-        .exactWriteTemplate = "write_exact6_template",
-        .exactWriteTemplateSize = 81920,
-        .exactWriteTemplateSHA256 =
-            "8c176a4379c7c7ad30558ba5452c3f1f573f7b3bb430ddff48ae14a08cc8b636",
-        .zeroTemplate = "zero_template",
-        .zeroTemplateSize = 65536,
-        .zeroTemplateSHA256 =
-            "2b75edc7f48c90260ede274c2934d835d4e3f9b918fd11e82a9aca9c5af44d63",
-        .zeroMapCount = 1,
-    },
 };
 
 // Every A13 through A20 Pro device supported by the ANE parser bug across the

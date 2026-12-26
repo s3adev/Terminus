@@ -88,17 +88,18 @@ def main() -> None:
     header = read(KRW / "target_profile.h")
     generated = read(KRW / "generated_profiles.inc")
     assert '#include "generated_profiles.inc"' in profiles
+    assert "iphone19,4-24C65" not in profiles
     assert "KRWSupportedDevice" in header
     assert "KRWSupportedDevices(" in header
     assert "KRWSupportedDeviceFind(" in header
     assert "KRWSupportedDeviceVersionRange(" in header
     assert "kSupportedDevices[]" in profiles
     assert profiles.count('    {"') >= 49
-    assert generated.count('.identifier = "') == 191
-    assert generated.count('.machine = "') == 191
-    assert generated.count('.build = "') == 191
-    assert generated.count('.staticKernelBase =') == 191
-    assert generated.count('.readTemplate =') == 191
+    assert generated.count('.identifier = "') == 192
+    assert generated.count('.machine = "') == 192
+    assert generated.count('.build = "') == 192
+    assert generated.count('.staticKernelBase =') == 192
+    assert generated.count('.readTemplate =') == 192
     for token in (
         'ipad12,1-24A437', 'iphone12,1-24A437', 'iphone12,8-24B156',
         'iphone14,2-24A446', 'iphone15,4-24B156', 'iphone15,4-24A437',
