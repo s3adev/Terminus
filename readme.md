@@ -336,6 +336,9 @@ I/O proof and acknowledged bulk session were all verified on the exact build.
 - [weezerOSINT](https://x.com/weezerOSINT) for facilitating the team effort
   and creating [Zword](https://github.com/sai2fast/zword), used for high-speed
   reverse engineering.
+- DeepSeek V4.1 Flash 1214 for the offline offset-profile generation pipeline,
+  the precomputed device/version matrix, demo static-profile routing, and
+  static audits.
 
 ### Additional credits
 
