@@ -95,17 +95,6 @@ stops returning pages.
 ## Device support
 
 Support is tied to an exact device and OS build, not an iOS version alone.
-Terminus has been tested on these device/build pairs:
-
-| Device | iOS version | Build |
-| --- | --- | --- |
-| iPad mini (A17 Pro, `iPad16,1`) | 27.2.1 | `24B156` |
-| iPhone 11 (`iPhone12,1`) | 27.2.1 | `24B156` |
-| iPhone 11 Pro (`iPhone12,3`) | 27.2.1 | `24B156` |
-| iPhone SE (2nd generation, `iPhone12,8`) | 27.0.1 | `24A446` |
-| iPhone SE (2nd generation, `iPhone12,8`) | 27.2.1 | `24B156` |
-| iPhone 18 Pro (`iPhone19,2`) | 27.0.1 | `24A446` |
-| iPhone Duo (`iPhone19,4`) | 27.1 | `24A94425` |
 
 ### Supported devices and versions
 
