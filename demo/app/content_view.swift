@@ -14,7 +14,13 @@ struct ContentView: View {
         case remote3 = 8       // remotecall'ing... (3/3)
     }
 
-    @State private var phase: Phase = .idle
+    // Hand-expanded @State storage so the view builds without the SwiftUI
+    // macro plugin; same layout as the macro expansion.
+    private var _phase = State<Phase>(wrappedValue: .idle)
+    private var phase: Phase {
+        get { _phase.wrappedValue }
+        nonmutating set { _phase.wrappedValue = newValue }
+    }
 
     private var title: String {
         switch phase {

@@ -65,6 +65,13 @@ def main() -> None:
     assert "/Users/" not in project
     assert "DEVELOPMENT_TEAM" not in project
     assert "preflight.m in Sources" not in project
+    for template_name in (
+        "read_s4_template.hwx", "read_s5_template.hwx", "read_s6_template.hwx",
+        "read_s9_template.hwx", "read_s10_template.hwx",
+        "zero_s4_template.hwx", "zero_s5_template.hwx", "zero_s6_template.hwx",
+        "zero_s9_template.hwx", "zero_s10_template.hwx",
+    ):
+        assert f"{template_name} in Resources" in project
     assert "kaslr_slide.c in Sources" in project
     assert "leak.c in Sources" in project
     assert "grabkernel.m in Sources" in project
@@ -95,16 +102,18 @@ def main() -> None:
     assert "KRWSupportedDeviceVersionRange(" in header
     assert "kSupportedDevices[]" in profiles
     assert profiles.count('    {"') >= 49
-    assert generated.count('.identifier = "') == 192
-    assert generated.count('.machine = "') == 192
-    assert generated.count('.build = "') == 192
-    assert generated.count('.staticKernelBase =') == 192
-    assert generated.count('.readTemplate =') == 192
+    assert generated.count('.identifier = "') == 236
+    assert generated.count('.machine = "') == 236
+    assert generated.count('.build = "') == 236
+    assert generated.count('.staticKernelBase =') == 236
+    assert generated.count('.readTemplate =') == 236
     for token in (
         'ipad12,1-24A437', 'iphone12,1-24A437', 'iphone12,8-24B156',
         'iphone14,2-24A446', 'iphone15,4-24B156', 'iphone15,4-24A437',
         'ipad16,1-24B156', 'iphone17,5-24B119', 'iphone18,1-24A446',
         'iphone19,2-24B156', 'iphone19,4-24B91034', 'ipad19,2-24B8156',
+        'ipad12,1-24A5355q', 'iphone12,1-24B120', 'iphone17,1-24A5355q',
+        'iphone18,5-24A5355q', 'ipad16,2-24A5355q', 'iphone19,4-24C65',
     ):
         assert f'.identifier = "{token}"' in generated
     assert 'read_s4_template' in generated and 'zero_s4_template' in generated
@@ -115,8 +124,9 @@ def main() -> None:
     assert "OffsetFinder2" in generated and "GPL-3.0" in generated
     assert "Supported devices and versions" in readme
     assert "c22dev/OffsetFinder2" in readme
-    assert "191" in readme
-    assert readme.count("| `iPhone") + readme.count("| `iPad") >= 191
+    assert "235" in readme
+    assert "24A5355q" in readme and "24B120" in readme
+    assert readme.count("| `iPhone") + readme.count("| `iPad") >= 235
     for value in ("27.0", "27.0.1", "27.1", "27.2", "27.2.1", "24A437", "24B91034"):
         assert value in readme
     for prefix in ("read", "zero"):
