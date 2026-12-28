@@ -2303,9 +2303,10 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         underlying.unsignedIntValue == 1 && stage.unsignedIntValue == 4;
     if (!expected) {
         return [self fail:[NSString stringWithFormat:
-            @"%@ did not reach the pinned post-store failure: loaded=%d handle=%llu error=%@",
-            op, result.loaded, result.programHandle,
-            result.errorChain ?: @"missing-result"] code:22 error:error];
+            @"%@ did not reach the pinned post-store failure: loaded=%d handle=%llu inputs=%u outputs=%u error=%@",
+            op, result.loaded, result.programHandle, result.numInputs,
+            result.numOutputs, result.errorChain ?: @"missing-result"]
+            code:22 error:error];
     }
     return YES;
 }
@@ -2461,20 +2462,22 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     KRWModelLoadResult *result = [_transport loadModelData:model
         tag:[NSString stringWithFormat:@"zero-%016llx", address] error:error];
     if (!result) return [self fail:@"zero64 transport failure" code:25 error:error];
-    // The native H12 runtime graph is structurally complete, so the parser
-    // returns a live program after processing the malicious PlanarMap pair.
-    // Pin that completion shape as tightly as the legacy post-store reject:
-    // the exact H12 carrier has eight inputs and one output.
-    BOOL h12Completed = _profile->hwxCPUSubtype == 3 &&
-        _profile->zeroMapCount == 1 && !result.exceptionRaised &&
-        result.loaded && result.programHandle != 0 &&
-        result.numInputs == 8 && result.numOutputs == 1 && !result.loadError;
-    if (!h12Completed &&
+    // Newer single-map zero carriers (s4/s5/s6/s9/s10 and the generic
+    // template) complete the graph after the malicious PlanarMap pair and
+    // return a live program instead of failing post-store. H12 keeps its
+    // exact eight-input/one-output shape; the other templates only promise
+    // one output, so require a live handle, no error, and at least one input.
+    BOOL zeroCompleted = _profile->zeroMapCount == 1 &&
+        !result.exceptionRaised && result.loaded &&
+        result.programHandle != 0 && result.numOutputs == 1 &&
+        result.numInputs > 0 && !result.loadError &&
+        (_profile->hwxCPUSubtype != 3 || result.numInputs == 8);
+    if (!zeroCompleted &&
         ![self expectedFailResult:result op:@"zero64" error:error]) return NO;
     if (loadResult) *loadResult = result;
     [self emit:[NSString stringWithFormat:
         @"zero64 issued target=%@ transport=%@ elapsed_ms=%llu",
-        Hex64(address), h12Completed ? @"loaded" : @"post-store-reject",
+        Hex64(address), zeroCompleted ? @"loaded" : @"post-store-reject",
         ElapsedMilliseconds(operationStart)]];
     return YES;
 }
