@@ -78,9 +78,45 @@ static int ValidateBuffer(uint64_t address,
     return KRWStatusOK;
 }
 
+static int RunReadOnlyProofLocked(void) {
+    if (!gContext.ready) {
+        return SetError(KRWStatusNotReady, @"probe requested before init");
+    }
+    uint64_t base = gContext.runtimeKernelBase;
+    if (!IsCanonicalKernelAddress(base) || (base & 7) != 0) {
+        return SetError(KRWStatusVerificationFailed,
+            @"read-only probe has no canonical kernel base");
+    }
+    uint64_t first = 0;
+    uint64_t second = 0;
+    uint64_t verify = 0;
+    int status = krw_kreadbuf(base, &first, sizeof(first));
+    if (status != KRWStatusOK) return status;
+    status = krw_kreadbuf(base + 8, &second, sizeof(second));
+    if (status != KRWStatusOK) return status;
+    status = krw_kreadbuf(base, &verify, sizeof(verify));
+    if (status != KRWStatusOK) return status;
+    if (first == 0 || verify != first) {
+        return SetError(KRWStatusVerificationFailed,
+            [NSString stringWithFormat:
+                @"read-only kernel probe mismatch at %@: %@ -> %@",
+                Hex64(base), Hex64(first), Hex64(verify)]);
+    }
+    gLastError = @"";
+    [gContext recordAPIEvent:[NSString stringWithFormat:
+        @"KRW_API READONLY_PROBE PASS base=%@ q0=%@ q1=%@",
+        Hex64(base), Hex64(first), Hex64(second)]];
+    return KRWStatusOK;
+}
+
 static int RunProofLocked(void) {
     if (!gContext.ready) {
         return SetError(KRWStatusNotReady, @"probe requested before init");
+    }
+    // Destructive write/restore probes are opt-in. The default regression only
+    // reads kernel text so RUN TESTS cannot leave a probe store behind.
+    if (![NSProcessInfo.processInfo.arguments containsObject:@"--krw-write-proof"]) {
+        return RunReadOnlyProofLocked();
     }
 
     NSError *proofError = nil;

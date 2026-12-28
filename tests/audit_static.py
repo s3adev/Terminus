@@ -55,6 +55,12 @@ def main() -> None:
     assert "DemoRemoteCallUsingExistingSession" in app
     assert "DemoRemoteStopUsingExistingSession" in app
     assert "krw_deinit" not in app
+    assert "self.iconButton.hidden = !self.testsPassed;" in app
+    assert "self.iconButton.enabled = !self.running && self.testsPassed;" in app
+    assert "self.actionRow.hidden = !self.testsPassed;" in app
+    assert "if (self.running || !self.testsPassed || !krw_is_ready()) return;" in app
+    assert "RunReadOnlyProofLocked" in api
+    assert "without modifying kernel memory" in app
     plist = read(SRC / "info.plist")
     assert "NSPhotoLibraryUsageDescription" in plist
     demo_remote = read(ROOT / "demo" / "app" / "demo_remote.h")
@@ -79,6 +85,7 @@ def main() -> None:
     assert "BOOL proofPassed = bulkProof ?" in proof_api
     assert "[gContext runBulkProbeWithError:&proofError]" in proof_api
     assert "[gContext runProofWithError:&proofError]" in proof_api
+    assert "containsObject:@\"--krw-write-proof\"" in proof_api
     assert "beginBulkReadSessionWithError" not in proof_api
     assert "endBulkReadSessionWithError" not in proof_api
 

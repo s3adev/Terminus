@@ -46,7 +46,11 @@ For these targets, build with `ARCHS=arm64e`. `RUN TESTS` or `--auto` checks
 a kernel read and an eight-byte write and restore, then makes 128 more reads
 after ANE stops. In the main Terminus app the verified carrier stays live after
 PASS so `SPRINGBOARD DEMO` can reuse the same KRW session without re-running
-initialization or tearing down ANE. `krw_deinit` restores the socket queue,
+initialization or tearing down ANE. On non-socket profiles the default
+`RUN TESTS` probe reads the kernel base twice and does not write kernel memory;
+the destructive write/restore regression is opt-in with `--krw-write-proof`.
+`SPRINGBOARD DEMO`, `STOP BOUNCE`, and `UPLOAD ICON` stay hidden until PASS.
+`krw_deinit` restores the socket queue,
 closes the sockets, and unlocks and unmaps the page when a caller releases the
 session. Five earlier physical-device runs passed 50,000 reads and 2,500
 write-and-restore cycles in total, with no reported operation or cleanup

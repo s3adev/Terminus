@@ -24,6 +24,7 @@ static const CGFloat kControlHeight = 44.0;
     <UIImagePickerControllerDelegate, UINavigationControllerDelegate>
 @property(nonatomic) UITextView *output;
 @property(nonatomic) UIButton *runButton;
+@property(nonatomic) UIStackView *actionRow;
 @property(nonatomic) UIButton *demoButton;
 @property(nonatomic) UIButton *stopButton;
 @property(nonatomic) UIButton *iconButton;
@@ -134,6 +135,7 @@ static const CGFloat kControlHeight = 44.0;
     row.axis = UILayoutConstraintAxisHorizontal;
     row.spacing = 8;
     row.distribution = UIStackViewDistributionFillEqually;
+    self.actionRow = row;
 
     UIStackView *controls = [[UIStackView alloc]
         initWithArrangedSubviews:@[self.runButton, row, self.iconButton]];
@@ -163,13 +165,15 @@ static const CGFloat kControlHeight = 44.0;
 
 - (void)updateControls
 {
+    self.actionRow.hidden = !self.testsPassed;
     self.demoButton.hidden = !self.testsPassed;
     self.stopButton.hidden = !self.testsPassed;
+    self.iconButton.hidden = !self.testsPassed;
     self.runButton.enabled = !self.running && !self.testsPassed;
     self.demoButton.enabled = !self.running && self.testsPassed;
     self.stopButton.enabled = !self.running && self.testsPassed &&
                               self.overlayActive;
-    self.iconButton.enabled = !self.running;
+    self.iconButton.enabled = !self.running && self.testsPassed;
 }
 
 - (void)viewDidAppear:(BOOL)animated
@@ -314,7 +318,7 @@ static const CGFloat kControlHeight = 44.0;
             [self appendStage:[NSString stringWithFormat:@"2/2  %@", suite]];
             [self append:stableSocket ?
                 @"Checking a kernel read, write, restore, and 128 socket reads." :
-                @"Verifying read, write, allocation and exact restore."];
+                @"Verifying kernel base reads without modifying kernel memory."];
             status = krw_run_probe();
             if (status != KRWStatusOK) {
                 NSString *proofError = [krw_last_error() copy];
@@ -339,7 +343,7 @@ static const CGFloat kControlHeight = 44.0;
 
 - (void)pickIcon
 {
-    if (self.running) return;
+    if (self.running || !self.testsPassed || !krw_is_ready()) return;
     UIImagePickerController *picker = [UIImagePickerController new];
     picker.sourceType = UIImagePickerControllerSourceTypePhotoLibrary;
     picker.allowsEditing = YES;
