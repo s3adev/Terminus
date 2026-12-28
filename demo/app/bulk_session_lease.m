@@ -1,6 +1,6 @@
 #import "bulk_session_lease.h"
 
-#import "krw.h"
+#import "krw_private.h"
 
 #import <sys/sysctl.h>
 #import <sys/time.h>

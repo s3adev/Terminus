@@ -5,8 +5,11 @@
 #import "remotecall/duo_milestone.h"
 #import "remotecall/duo_worker_io.h"
 #import "krw.h"
+#import "krw_private.h"
 #import "rc_compat.h"
 #import "remotecall.h"
+
+#import <mach-o/loader.h>
 
 static void DemoLog(NSString *line)
 {
@@ -31,6 +34,13 @@ static void DemoLog(NSString *line)
     }
 }
 
+static NSData *DefaultIconData(void)
+{
+    NSString *path = [NSBundle.mainBundle
+        pathForResource:@"revealer_squircle" ofType:@"png"];
+    return path ? [NSData dataWithContentsOfFile:path] : nil;
+}
+
 static void ReportRemoteCallStage(void (^report)(DemoPhase), NSInteger stage)
 {
     switch (stage) {
@@ -42,18 +52,16 @@ static void ReportRemoteCallStage(void (^report)(DemoPhase), NSInteger stage)
     }
 }
 
-static NSData *DefaultIconData(void)
+static BOOL RunDuoOperation(BOOL runOverlay, BOOL stopOverlay,
+                            NSData *iconData,
+                            void (^report)(DemoPhase),
+                            pid_t *remotePID, NSString **errorOut)
 {
-    NSString *path = [NSBundle.mainBundle
-        pathForResource:@"revealer_squircle" ofType:@"png"];
-    return path ? [NSData dataWithContentsOfFile:path] : nil;
-}
-
-static BOOL RunDuoMode(BOOL stop, NSData *iconData,
-                       void (^report)(NSInteger stage),
-                       NSString **errorOut)
-{
-    if (!iconData && !stop) iconData = DefaultIconData();
+    if (!iconData && runOverlay && !stopOverlay) iconData = DefaultIconData();
+    if (iconData.length > 1024 * 1024) {
+        if (errorOut) *errorOut = @"overlay icon exceeds 1 MiB";
+        return NO;
+    }
     RCDuoWorkerIOPrepareLocalToken();
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         RCDuoWorkerIOServer();
@@ -64,16 +72,22 @@ static BOOL RunDuoMode(BOOL stop, NSData *iconData,
     BOOL connected = RCDuoWorkerIOConnect(&io, NULL, &error);
     BOOL attached = connected && krw_duo_attach_worker_io(&io, &error);
     BOOL passed = NO;
-    if (attached) {
-        krw_log_block_t logger = ^(NSString *line) {
+    if (attached && stopOverlay) {
+        passed = krw_duo_remote_stop(^(NSInteger stage) {
+            if (report) ReportRemoteCallStage(report, stage);
+        }, ^(NSString *line) {
             DemoLog(line);
-        };
-        if (stop) {
-            passed = krw_duo_remote_stop(report, logger, &error);
-        } else {
-            passed = krw_duo_remote_call_with_icon(iconData, report, logger,
-                                                   &error);
-        }
+        }, &error);
+    } else if (attached && runOverlay) {
+        passed = krw_duo_remote_call_with_icon(iconData, ^(NSInteger stage) {
+            if (report) ReportRemoteCallStage(report, stage);
+        }, ^(NSString *line) {
+            DemoLog(line);
+        }, &error);
+    } else if (attached) {
+        passed = krw_duo_getpid(remotePID, ^(NSString *line) {
+            DemoLog(line);
+        }, &error);
     }
 
     if (attached) krw_duo_detach_worker_io();
@@ -82,7 +96,8 @@ static BOOL RunDuoMode(BOOL stop, NSData *iconData,
         RCDuoWorkerIOClose(&io);
     }
     if (!passed) {
-        NSString *message = [NSString stringWithFormat:@"Duo RemoteCall failed: %@",
+        NSString *message = [NSString stringWithFormat:@"Duo %@ failed: %@",
+            stopOverlay ? @"stop" : (runOverlay ? @"RemoteCall" : @"getpid"),
             error.localizedDescription ?: @"unknown error"];
         DemoLog(message);
         if (errorOut) *errorOut = message;
@@ -90,12 +105,22 @@ static BOOL RunDuoMode(BOOL stop, NSData *iconData,
     return passed;
 }
 
-static BOOL RunLegacyMode(BOOL stop, NSData *iconData, KRWInfo info,
-                          void (^report)(NSInteger stage),
-                          NSString **errorOut)
+static BOOL RunDuo(void (^report)(DemoPhase))
 {
-    if (!iconData && !stop) iconData = DefaultIconData();
-    rc_compat_init(info.kernelSlide);
+    return RunDuoOperation(YES, NO, nil, report, NULL, NULL);
+}
+
+static BOOL RunLegacyOperation(BOOL stopOverlay, NSData *iconData,
+                               void (^report)(DemoPhase),
+                               NSString **errorOut)
+{
+    if (!iconData && !stopOverlay) iconData = DefaultIconData();
+    if (!rc_compat_init()) {
+        NSString *message = @"legacy compatibility layout is unavailable";
+        DemoLog(message);
+        if (errorOut) *errorOut = message;
+        return NO;
+    }
 
     NSString *error = nil;
     if (!RCBulkSessionAdmit(&error)) {
@@ -111,7 +136,13 @@ static BOOL RunLegacyMode(BOOL stop, NSData *iconData, KRWInfo info,
         return NO;
     }
 
-    int status = stop ? rc_stop(report) : rc_run_with_icon(iconData, report);
+    int status = stopOverlay ?
+        rc_stop(^(NSInteger stage) {
+            ReportRemoteCallStage(report, stage);
+        }) :
+        rc_run_with_icon(iconData, ^(NSInteger stage) {
+            ReportRemoteCallStage(report, stage);
+        });
 
     NSString *endError = nil;
     if (!RCBulkSessionEnd(&endError)) {
@@ -123,7 +154,8 @@ static BOOL RunLegacyMode(BOOL stop, NSData *iconData, KRWInfo info,
     }
     if (status != 0) {
         NSString *message = [NSString stringWithFormat:
-            @"RemoteCall %@ failed: %d", stop ? @"stop" : @"run", status];
+            @"RemoteCall %@ failed: %d", stopOverlay ? @"stop" : @"run",
+            status];
         DemoLog(message);
         if (errorOut) *errorOut = message;
         return NO;
@@ -131,98 +163,155 @@ static BOOL RunLegacyMode(BOOL stop, NSData *iconData, KRWInfo info,
     return YES;
 }
 
-BOOL DemoRemoteCallUsingExistingSession(NSData *iconData,
-                                        void (^progress)(NSInteger stage),
-                                        NSString **errorMessage)
+static BOOL RunLegacy(void (^report)(DemoPhase))
+{
+    return RunLegacyOperation(NO, nil, report, NULL);
+}
+
+static BOOL DemoRunOverlay(BOOL stopOverlay, NSData *iconData,
+                             void (^progress)(NSInteger stage),
+                             NSString **errorMessage)
 {
     if (!krw_is_ready()) {
         if (errorMessage) *errorMessage = @"KRW session is not active";
         return NO;
     }
-    NSString *machine = nil, *build = nil;
-    RCDemoTarget target = RCDemoCurrentTarget(&machine, &build);
-    if (target == RCDemoTargetUnsupported ||
-        target == RCDemoTargetGenericGenerated) {
-        NSString *message = [NSString stringWithFormat:
-            @"SpringBoard RemoteCall is not supported on %@/%@",
-            machine ?: @"?", build ?: @"?"];
-        DemoLog(message);
-        if (errorMessage) *errorMessage = message;
+    NSString *layoutError = nil;
+    if (!RCDemoResolveTarget(&layoutError)) {
+        if (errorMessage) *errorMessage = layoutError ?:
+            @"RemoteCall layout resolution failed";
         return NO;
     }
-    KRWInfo info = krw_info();
-    BOOL x1RemoteCall = target == RCDemoTargetDuo24A94425 ||
-        target == RCDemoTargetX1Phone24A446;
-    if (x1RemoteCall) {
-        return RunDuoMode(NO, iconData, progress, errorMessage);
+    RCDemoTarget target = RCDemoCurrentTarget();
+    if (target == RCDemoTargetUnsupported) {
+        if (errorMessage) *errorMessage = @"SpringBoard RemoteCall is not supported on this boot";
+        return NO;
     }
-    return RunLegacyMode(NO, iconData, info, progress, errorMessage);
+    if (target == RCDemoTargetDuo) {
+        return RunDuoOperation(!stopOverlay, stopOverlay,
+            stopOverlay ? nil : iconData, nil, NULL, errorMessage);
+    }
+    return RunLegacyOperation(stopOverlay,
+        stopOverlay ? nil : iconData, nil, errorMessage);
+}
+
+BOOL DemoRemoteCallUsingExistingSession(NSData *iconData,
+                                        void (^progress)(NSInteger stage),
+                                        NSString **errorMessage)
+{
+    return DemoRunOverlay(NO, iconData, progress, errorMessage);
 }
 
 BOOL DemoRemoteStopUsingExistingSession(void (^progress)(NSInteger stage),
                                         NSString **errorMessage)
 {
-    if (!krw_is_ready()) {
-        if (errorMessage) *errorMessage = @"KRW session is not active";
-        return NO;
-    }
-    NSString *machine = nil, *build = nil;
-    RCDemoTarget target = RCDemoCurrentTarget(&machine, &build);
-    if (target == RCDemoTargetUnsupported ||
-        target == RCDemoTargetGenericGenerated) {
-        NSString *message = [NSString stringWithFormat:
-            @"SpringBoard RemoteCall is not supported on %@/%@",
-            machine ?: @"?", build ?: @"?"];
-        DemoLog(message);
-        if (errorMessage) *errorMessage = message;
-        return NO;
-    }
-    KRWInfo info = krw_info();
-    BOOL x1RemoteCall = target == RCDemoTargetDuo24A94425 ||
-        target == RCDemoTargetX1Phone24A446;
-    if (x1RemoteCall) {
-        return RunDuoMode(YES, nil, progress, errorMessage);
-    }
-    return RunLegacyMode(YES, nil, info, progress, errorMessage);
+    return DemoRunOverlay(YES, nil, progress, errorMessage);
 }
 
-static BOOL RunDuo(void (^report)(DemoPhase))
+void KRWSelfTestRun(void (^completion)(BOOL))
 {
-    return RunDuoMode(NO, nil, ^(NSInteger stage) {
-        ReportRemoteCallStage(report, stage);
-    }, NULL);
+    void (^finish)(BOOL) = [completion copy];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        BOOL passed = NO;
+        KRWInfo info = {0};
+        NSString *layoutError = nil;
+        uint32_t magic = 0;
+        const RCDemoLayout *layout = NULL;
+        int status = krw_init(^(NSString *line) {
+            DemoLog(line);
+        });
+        if (status != KRWStatusOK) {
+            DemoLog([NSString stringWithFormat:
+                @"KRW SELFTEST init failed: %@", krw_last_error()]);
+            goto cleanup;
+        }
+
+        info = krw_info();
+        if (!krw_uses_socket_carrier()) {
+            DemoLog(@"KRW SELFTEST socket carrier is not active");
+            goto cleanup;
+        }
+        if (krw_kreadbuf(info.kernelBase, &magic, sizeof(magic)) !=
+                KRWStatusOK || magic != MH_MAGIC_64) {
+            DemoLog([NSString stringWithFormat:
+                @"KRW SELFTEST kernel header read failed: magic=%#x error=%@",
+                magic, krw_last_error()]);
+            goto cleanup;
+        }
+        if (!RCDemoResolveTarget(&layoutError) ||
+            !(layout = RCDemoCurrentLayout())) {
+            DemoLog([NSString stringWithFormat:
+                @"KRW SELFTEST layout failed: %@",
+                layoutError ?: @"unknown error"]);
+            goto cleanup;
+        }
+        DemoLog([NSString stringWithFormat:
+            @"KRW SELFTEST PASS va=%u tro=%#x ast=%#x ctid=%#x guard=%#x action=%#x carrier=socket",
+            layout->kernel_va_bits, layout->thread_t_tro,
+            layout->thread_ast, layout->thread_ctid,
+            layout->task_exc_guard, layout->exception_action_size]);
+        passed = YES;
+
+cleanup:;
+        int cleanupStatus = krw_deinit();
+        if (cleanupStatus != KRWStatusOK) {
+            DemoLog([NSString stringWithFormat:
+                @"KRW SELFTEST cleanup failed: %@", krw_last_error()]);
+            passed = NO;
+        }
+        finish(passed);
+    });
 }
 
-static BOOL RunLegacy(KRWInfo info, void (^report)(DemoPhase))
+void RCGetPIDSelfTestRun(void (^completion)(BOOL))
 {
-    return RunLegacyMode(NO, nil, info, ^(NSInteger stage) {
-        ReportRemoteCallStage(report, stage);
-    }, NULL);
+    void (^finish)(BOOL) = [completion copy];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        BOOL passed = NO;
+        NSString *layoutError = nil;
+        pid_t remotePID = -1;
+        int status = krw_init(^(NSString *line) {
+            DemoLog(line);
+        });
+        if (status != KRWStatusOK) {
+            DemoLog([NSString stringWithFormat:
+                @"RC GETPID init failed: %@", krw_last_error()]);
+            goto cleanup;
+        }
+
+        if (!RCDemoResolveTarget(&layoutError) ||
+            RCDemoCurrentTarget() != RCDemoTargetDuo) {
+            DemoLog([NSString stringWithFormat:
+                @"RC GETPID layout failed: %@",
+                layoutError ?: @"42-bit Duo layout is unavailable"]);
+            goto cleanup;
+        }
+
+        passed = RunDuoOperation(NO, NO, nil, nil, &remotePID, NULL);
+        if (passed) {
+            DemoLog([NSString stringWithFormat:
+                @"RC GETPID SELFTEST PASS pid=%d carrier=socket", remotePID]);
+        }
+
+cleanup:;
+        if (krw_duo_worker_io_quarantined()) {
+            DemoLog(@"RC GETPID cleanup quarantined the worker; app retained and reboot required");
+            return;
+        }
+        int cleanupStatus = krw_deinit();
+        if (cleanupStatus != KRWStatusOK) {
+            DemoLog([NSString stringWithFormat:
+                @"RC GETPID cleanup failed: %@", krw_last_error()]);
+            passed = NO;
+        }
+        finish(passed);
+    });
 }
 
 void RemoteCallRun(void (^phase)(DemoPhase))
 {
     void (^report)(DemoPhase) = [phase copy];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        NSString *machine = nil;
-        NSString *build = nil;
-        RCDemoTarget target = RCDemoCurrentTarget(&machine, &build);
-        if (target == RCDemoTargetUnsupported) {
-            DemoLog([NSString stringWithFormat:@"unsupported target %@/%@",
-                machine, build]);
-            report(DemoPhaseFailed);
-            return;
-        }
-
-        if (target == RCDemoTargetLegacy24B156) {
-            NSString *error = nil;
-            if (!RCBulkSessionAdmit(&error)) {
-                DemoLog(error);
-                report(DemoPhaseFailed);
-                return;
-            }
-        }
-
         report(DemoPhaseKASLR);
         int status = krw_init(^(NSString *line) {
             DemoLog(line);
@@ -234,6 +323,12 @@ void RemoteCallRun(void (^phase)(DemoPhase))
         if (status != KRWStatusOK) {
             DemoLog([NSString stringWithFormat:@"krw_init failed: %@",
                 krw_last_error()]);
+            int cleanup = krw_deinit();
+            if (cleanup != KRWStatusOK) {
+                DemoLog([NSString stringWithFormat:
+                    @"KRW cleanup after initialization failure failed: %@",
+                    krw_last_error()]);
+            }
             report(DemoPhaseFailed);
             return;
         }
@@ -242,28 +337,66 @@ void RemoteCallRun(void (^phase)(DemoPhase))
         DemoLog([NSString stringWithFormat:@"krw ready slide=%#llx base=%#llx",
             info.kernelSlide, info.kernelBase]);
 
-        if (target == RCDemoTargetGenericGenerated) {
-            // Generic device/build: offsets come from the precomputed table.
-            // Verify kernel R/W with the public KRW probe instead of an
-            // unvalidated RemoteCall layout.
-            int probe = krw_run_probe();
-            if (probe != KRWStatusOK) {
-                DemoLog([NSString stringWithFormat:
-                    @"KRW probe failed for %@/%@: %@",
-                    machine, build, krw_last_error()]);
-                report(DemoPhaseFailed);
-                return;
-            }
+        NSString *layoutError = nil;
+        if (!RCDemoResolveTarget(&layoutError)) {
             DemoLog([NSString stringWithFormat:
-                @"KRW probe passed for %@/%@", machine, build]);
-            report(DemoPhaseDone);
+                @"RemoteCall layout resolution failed: %@",
+                layoutError ?: @"unknown error"]);
+            krw_deinit();
+            report(DemoPhaseFailed);
             return;
         }
 
-        BOOL x1RemoteCall = target == RCDemoTargetDuo24A94425 ||
-            target == RCDemoTargetX1Phone24A446;
-        BOOL passed = x1RemoteCall ? RunDuo(report) :
-            RunLegacy(info, report);
+        RCDemoTarget target = RCDemoCurrentTarget();
+        BOOL duoRemoteCall = target == RCDemoTargetDuo;
+        const RCDemoLayout *layout = RCDemoCurrentLayout();
+        DemoLog([NSString stringWithFormat:
+            @"RemoteCall layout=%@ va=%u proc_ro=%#x task=%#x threads=%#x "
+             "tro=%#x ast=%#x ctid=%#x guard=%#x ipc=%#x/%#x/%#x name=%#x(%u)",
+            duoRemoteCall ? @"duo" : @"legacy", layout->kernel_va_bits,
+            layout->proc_ro, layout->proc_ro_task, layout->task_threads,
+            layout->thread_t_tro, layout->thread_ast, layout->thread_ctid,
+            layout->task_exc_guard, layout->task_itk_space,
+            layout->ipc_space_table,
+            layout->ipc_port_kobject, layout->proc_name[0],
+            layout->proc_name_count]);
+
+        pid_t springBoardPID = RCDemoPIDForName("SpringBoard");
+        if (springBoardPID <= 1) {
+            DemoLog(@"SpringBoard process lookup failed");
+            krw_deinit();
+            report(DemoPhaseFailed);
+            return;
+        }
+        DemoLog([NSString stringWithFormat:@"SpringBoard pid=%d",
+            springBoardPID]);
+
+        if (!duoRemoteCall && !RCBulkSessionAdmit(&layoutError)) {
+            DemoLog(layoutError ?: @"bulk session admission failed");
+            krw_deinit();
+            report(DemoPhaseFailed);
+            return;
+        }
+
+        BOOL passed = duoRemoteCall ? RunDuo(report) : RunLegacy(report);
+        // Demo suspends and exits after Done. Restore the socket's six kernel
+        // queue words before that exit; closing the live socket cannot do it.
+        if (duoRemoteCall && krw_duo_worker_io_quarantined()) {
+            DemoLog(
+                @"KRW cleanup skipped because RemoteCall retained an unsafe worker");
+            passed = NO;
+        } else if (!duoRemoteCall && rc_session_unsafe()) {
+            DemoLog(
+                @"KRW cleanup skipped because RemoteCall retained an unsafe mutex; reboot required");
+            passed = NO;
+        } else {
+            int cleanup = krw_deinit();
+            if (cleanup != KRWStatusOK) {
+                DemoLog([NSString stringWithFormat:@"KRW cleanup failed: %@",
+                    krw_last_error()]);
+                passed = NO;
+            }
+        }
         report(passed ? DemoPhaseDone : DemoPhaseFailed);
     });
 }

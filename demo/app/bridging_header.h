@@ -17,3 +17,11 @@ typedef NS_ENUM(NSInteger, DemoPhase) {
 /// overlay demo.  Executes on a background queue; the block is called on that
 /// queue and must hop to the main queue itself.
 void RemoteCallRun(void (^phase)(DemoPhase phase));
+
+/// Initializes KRW, proves the live RemoteCall layout, verifies that runtime
+/// reads use the socket carrier, then restores all KRW-owned kernel state.
+void KRWSelfTestRun(void (^completion)(BOOL passed));
+
+/// Runs one SpringBoard getpid RemoteCall without creating the overlay. The
+/// test restores the target and KRW state before reporting completion.
+void RCGetPIDSelfTestRun(void (^completion)(BOOL passed));

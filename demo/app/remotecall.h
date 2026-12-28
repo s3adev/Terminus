@@ -12,8 +12,9 @@ int rc_run(void (^ _Nullable progress)(NSInteger stage));
 int rc_run_with_icon(NSData * _Nullable iconData,
                      void (^ _Nullable progress)(NSInteger stage));
 
-/// Hides the overlay window previously installed by rc_run and removes its
+/// Hides the tagged overlay previously installed by rc_run and removes its
 /// bounce animations. Returns 0 on success.
 int rc_stop(void (^ _Nullable progress)(NSInteger stage));
+BOOL rc_session_unsafe(void);
 
 NS_ASSUME_NONNULL_END

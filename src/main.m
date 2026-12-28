@@ -1,5 +1,8 @@
 #import "krw.h"
+#import "krw_private.h"
 #import "demo_remote.h"
+
+#import <mach-o/loader.h>
 
 #import <UIKit/UIKit.h>
 #import <sys/sysctl.h>
@@ -24,7 +27,6 @@ static const CGFloat kControlHeight = 44.0;
     <UIImagePickerControllerDelegate, UINavigationControllerDelegate>
 @property(nonatomic) UITextView *output;
 @property(nonatomic) UIButton *runButton;
-@property(nonatomic) UIStackView *actionRow;
 @property(nonatomic) UIButton *demoButton;
 @property(nonatomic) UIButton *stopButton;
 @property(nonatomic) UIButton *iconButton;
@@ -135,7 +137,6 @@ static const CGFloat kControlHeight = 44.0;
     row.axis = UILayoutConstraintAxisHorizontal;
     row.spacing = 8;
     row.distribution = UIStackViewDistributionFillEqually;
-    self.actionRow = row;
 
     UIStackView *controls = [[UIStackView alloc]
         initWithArrangedSubviews:@[self.runButton, row, self.iconButton]];
@@ -165,7 +166,6 @@ static const CGFloat kControlHeight = 44.0;
 
 - (void)updateControls
 {
-    self.actionRow.hidden = !self.testsPassed;
     self.demoButton.hidden = !self.testsPassed;
     self.stopButton.hidden = !self.testsPassed;
     self.iconButton.hidden = !self.testsPassed;
@@ -173,7 +173,7 @@ static const CGFloat kControlHeight = 44.0;
     self.demoButton.enabled = !self.running && self.testsPassed;
     self.stopButton.enabled = !self.running && self.testsPassed &&
                               self.overlayActive;
-    self.iconButton.enabled = !self.running && self.testsPassed;
+    self.iconButton.enabled = self.testsPassed && !self.running;
 }
 
 - (void)viewDidAppear:(BOOL)animated
@@ -263,32 +263,14 @@ static const CGFloat kControlHeight = 44.0;
     [self updateControls];
     self.output.text = self.headerText;
     [self.runButton setTitle:@"INITIALIZING" forState:UIControlStateNormal];
-    [self appendStage:@"1/2  Initialize"];
-    [self append:@"Resolving KASLR and preparing the kernel primitive."];
+    [self appendStage:@"1/3  Initialize"];
+    [self append:@"Resolving KASLR and opening the kernel carrier."];
 
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        NSArray<NSString *> *arguments = NSProcessInfo.processInfo.arguments;
-        BOOL kaslrOnly = [arguments containsObject:@"--kaslr-only"];
-        BOOL standardProofDuringInit =
-            [arguments containsObject:@"--krw-proof"];
-        BOOL bulkProofDuringInit =
-            [arguments containsObject:@"--fast-bulk-rw-proof"];
-        BOOL proofDuringInit = standardProofDuringInit || bulkProofDuringInit;
         krw_log_block_t logger = ^(NSString *line) {
             [self appendLog:line];
         };
         int status = krw_init(logger);
-
-        if (status == KRWStatusSlideStaged) {
-            if (kaslrOnly) {
-                [self appendStage:@"PASS"];
-                [self append:@"KASLR slide resolved and cached for this boot."];
-                [self finish:KRWStatusOK];
-                return;
-            }
-            [self append:@"KASLR slide cached. Continuing initialization."];
-            status = krw_init(logger);
-        }
         if (status != KRWStatusOK) {
             [self appendStage:@"FAIL"];
             [self append:krw_last_error() ?: @"Initialization failed."];
@@ -296,60 +278,61 @@ static const CGFloat kControlHeight = 44.0;
             return;
         }
 
-        NSString *machine = [SystemValue("hw.machine") lowercaseString];
-        NSString *build = SystemValue("kern.osversion");
-        // A zero read guard is reported only after this session has opened
-        // its socket carrier and stopped ANE. Select its cleanup path from
-        // that live state rather than from a fixed device name.
-        KRWInfo sessionInfo = krw_info();
-        BOOL stableSocket = sessionInfo.primitiveReadSize == sizeof(uint64_t) &&
-            sessionInfo.sourceGuardSize == 0;
-        BOOL verifiedStoreCarrier =
-            (sessionInfo.capabilities & KRWCapabilityTransientZeroWrite) != 0;
-        NSString *suite = (stableSocket || verifiedStoreCarrier) ?
-            @"kernel I/O conformance" : @"target and carrier validation";
-        if (stableSocket) {
-            suite = @"stable socket regression";
-        } else if (bulkProofDuringInit) {
-            suite = @"bulk regression";
-        } else if (verifiedStoreCarrier &&
-                   [machine isEqualToString:@"iphone19,4"] &&
-                   [build isEqualToString:@"24a94425"]) {
-            suite = @"libkrw conformance";
-        }
-        if (stableSocket || !proofDuringInit) {
-            [self setRunTitle:@"TESTING"];
-            [self appendStage:[NSString stringWithFormat:@"2/2  %@", suite]];
-            [self append:stableSocket ?
-                @"Checking a kernel read, write, restore, and 128 socket reads." :
-                (verifiedStoreCarrier ?
-                    @"Verifying kernel base reads without modifying kernel memory." :
-                    @"Validating target profile, KASLR slide, and pinned carrier layout without modifying kernel memory.")];
-            status = krw_run_probe();
-            if (status != KRWStatusOK) {
-                NSString *proofError = [krw_last_error() copy];
-                [self appendStage:@"FAIL"];
-                [self append:proofError ?: @"Conformance failed."];
-                [self finish:status];
-                return;
-            }
-        }
-
         KRWInfo info = krw_info();
+        [self setRunTitle:@"TESTING"];
+        [self appendStage:@"2/3  Kernel read"];
+        [self append:[NSString stringWithFormat:
+            @"Reading the kernel Mach-O header at %#llx.", info.kernelBase]];
+        uint32_t magic = 0;
+        if (krw_kreadbuf(info.kernelBase, &magic, sizeof(magic)) !=
+                KRWStatusOK || magic != MH_MAGIC_64) {
+            [self appendStage:@"FAIL"];
+            [self append:[NSString stringWithFormat:
+                @"Kernel header read failed: magic=%#x error=%@",
+                magic, krw_last_error() ?: @"unknown error"]];
+            int cleanup = krw_deinit();
+            if (cleanup != KRWStatusOK) {
+                [self append:[NSString stringWithFormat:
+                    @"Cleanup after failed proof failed: %@", krw_last_error()]];
+            }
+            [self finish:KRWStatusPrimitiveFailed];
+            return;
+        }
+        [self append:@"MH_MAGIC_64 read through the kernel carrier."];
+
+        [self appendStage:@"3/3  Kernel write and restore"];
+        uint64_t address = 0, before = 0, after = 0, restored = 0;
+        status = krw_scratch_rw_proof(&address, &before, &after, &restored);
+        if (status != KRWStatusOK) {
+            [self appendStage:@"FAIL"];
+            [self append:krw_last_error() ?: @"Kernel write proof failed."];
+            int cleanup = krw_deinit();
+            if (cleanup != KRWStatusOK) {
+                [self append:[NSString stringWithFormat:
+                    @"Cleanup after failed proof failed: %@", krw_last_error()]];
+            }
+            [self finish:KRWStatusPrimitiveFailed];
+            return;
+        }
+        [self append:[NSString stringWithFormat:
+            @"Scratch cell: %#llx\nBefore:     %#llx\nWritten:    %#llx\nReadback:   %#llx\nRestored:   %#llx",
+            address, before, before ^ UINT64_C(0x0101010101010101), after,
+            restored]];
+
         // Keep the verified carrier live: the SpringBoard demo reuses this
         // exact session and must not re-run initialization or ANE teardown.
         [self appendStage:@"PASS"];
-        [self append:[NSString stringWithFormat:@"%@ passed.", suite]];
         [self append:[NSString stringWithFormat:
-            @"Kernel base: %#llx\nKernel slide: %#llx\nCapabilities: %#llx",
-            info.kernelBase, info.kernelSlide, info.capabilities]];
+            @"Kernel read, write, and exact restore passed.\nKernel base: %#llx\nKernel slide: %#llx\nCarrier: %@",
+            info.kernelBase, info.kernelSlide,
+            krw_uses_socket_carrier() ? @"socket" : @"ANE"]];
         [self finish:KRWStatusOK];
     });
 }
 
 - (void)pickIcon
 {
-    if (self.running || !self.testsPassed || !krw_is_ready()) return;
+    if (self.running) return;
     UIImagePickerController *picker = [UIImagePickerController new];
     picker.sourceType = UIImagePickerControllerSourceTypePhotoLibrary;
     picker.allowsEditing = YES;

@@ -48,7 +48,7 @@
   "machine": "iPhone12,3",
   "notes": [
     "Kernelcache extracted from the iPhone12,3/iPhone12,5 27.2.1 24B156 restore IPSW member kernelcache.release.iphone12: IM4P sha256 5f5e7db89f2a73b796f1793c44b692fce8f3f97e875253dc35daf5760f268584, decoded fileset 67,862,528 bytes.",
-    "This image is NOT the iPhone12,1 24B156 image (31bfa6e4...): kernel text run is +0x10000 and IOMobileGraphicsFamily __DATA is +0x10380. Every address here was derived with tools/target_profile.py from this fileset.",
+    "This image is NOT the iPhone12,1 24B156 image (31bfa6e4...): kernel text run is +0x10000 and IOMobileGraphicsFamily __DATA is +0x10380. Every address was derived from this fileset.",
     "Bulk read/ack slots are the only inferred fields: the whole kernel __DATA run is the 12,1 layout shifted by 0x10000 (verified at __bss end, hostVMInfo64, scratch and image size), so the slots are shifted the same way. They were not exercised on hardware: the device validation predates the bulk read path."
   ],
   "runtime_validated": true,

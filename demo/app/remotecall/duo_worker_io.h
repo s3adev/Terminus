@@ -65,8 +65,6 @@ BOOL RCDuoWorkerIORead(RCDuoWorkerIO *io, uint64_t address,
                        void *output, size_t size, NSError **error);
 BOOL RCDuoWorkerIOReadSessionBegin(RCDuoWorkerIO *io, NSError **error);
 BOOL RCDuoWorkerIOReadSessionEnd(RCDuoWorkerIO *io, NSError **error);
-BOOL RCDuoWorkerIOWrite(RCDuoWorkerIO *io, uint64_t address,
-                        const void *input, size_t size, NSError **error);
 BOOL RCDuoWorkerIOWrite64(RCDuoWorkerIO *io, uint64_t address,
                           uint64_t value, NSError **error);
 BOOL RCDuoWorkerIOMax64(RCDuoWorkerIO *io, uint64_t address,
@@ -89,7 +87,7 @@ BOOL RCDuoWorkerIOTROTrigger(RCDuoWorkerIO *io, NSError **error);
 BOOL RCDuoWorkerIOTRORestore(RCDuoWorkerIO *io, NSError **error);
 void RCDuoWorkerIOClose(RCDuoWorkerIO *io);
 
-/// Foreground service for the exact iPhone19,4 / 24A94425 build.
+/// Foreground service for the resolved Duo layout.
 /// Enables a process-local random token for the in-app worker topology. Call
 /// this before starting the server thread. Cross-process callers still use
 /// the explicit --rc-token argument.

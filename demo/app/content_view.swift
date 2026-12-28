@@ -14,13 +14,7 @@ struct ContentView: View {
         case remote3 = 8       // remotecall'ing... (3/3)
     }
 
-    // Hand-expanded @State storage so the view builds without the SwiftUI
-    // macro plugin; same layout as the macro expansion.
-    private var _phase = State<Phase>(wrappedValue: .idle)
-    private var phase: Phase {
-        get { _phase.wrappedValue }
-        nonmutating set { _phase.wrappedValue = newValue }
-    }
+    @State private var phase: Phase = .idle
 
     private var title: String {
         switch phase {
@@ -58,6 +52,30 @@ struct ContentView: View {
         .navigationTitle("Demo")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
+            if CommandLine.arguments.contains("--krw-self-test") {
+                phase = .kaslr
+                UIApplication.shared.isIdleTimerDisabled = true
+                KRWSelfTestRun { passed in
+                    DispatchQueue.main.async {
+                        UIApplication.shared.isIdleTimerDisabled = false
+                        phase = passed ? .done : .failed
+                        exit(passed ? 0 : 1)
+                    }
+                }
+                return
+            }
+            if CommandLine.arguments.contains("--rc-getpid-only") {
+                phase = .kaslr
+                UIApplication.shared.isIdleTimerDisabled = true
+                RCGetPIDSelfTestRun { passed in
+                    DispatchQueue.main.async {
+                        UIApplication.shared.isIdleTimerDisabled = false
+                        phase = passed ? .done : .failed
+                        exit(passed ? 0 : 1)
+                    }
+                }
+                return
+            }
             if CommandLine.arguments.contains("--auto-run") {
                 // Give the first frame a moment to render before starting.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {

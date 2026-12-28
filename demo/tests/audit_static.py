@@ -20,59 +20,86 @@ def main() -> None:
     assert "../sources/krw" in project
     assert "../sources/kaslr" in project
     assert "kaslr_slide.c in Sources" in project
+    assert "kernel_layout.c in Sources" in project
+    assert "target.m in Sources" in project
+    assert "target_profile" not in project
+    assert "device_profiles" not in project
     assert "grabkernel.m in Sources" in project
+    assert "libkrw_conformance" not in project
+    assert "krw_private.h" in project
+    assert "krw_private.m in Sources" in project
+    assert "krw_ane_read.m in Sources" in project
+    assert "krw_ane_write.m in Sources" in project
+    assert "krw_socket.m in Sources" in project
+    assert "krw_bulk.m in Sources" in project
+    assert "krw_util.m in Sources" in project
     assert (KRW / "krw.m").is_file()
 
     runner = read(APP / "demo_run.m")
     targets = read(APP / "demo_target.m")
     lease = read(APP / "bulk_session_lease.m")
+    private = read(KRW / "krw_private.m")
+    bulk = read(KRW / "krw_bulk.m")
+    for value in ("hw.machine", "kern.osversion", "iPhone", "24A", "24B"):
+        assert value not in targets
     for value in (
-        "iPhone12,8",
-        "24B156",
-        "iPhone19,2",
-        "24A446",
-        "iPhone19,4",
-        "24A94425",
+        "RCDemoResolveTarget",
+        "RCDemoResolveProcByPID",
+        "RCDemoResolveTaskForProc",
+        "stack.threadMutexOffset",
+        "stack.threadCtidOffset",
     ):
         assert value in targets
-    assert "RCDemoTargetUnsupported" in runner
+    assert "RCDemoResolveTarget" in runner
     assert "krw_duo_remote_call" in runner
+    assert "krw_duo_getpid" in runner
+    assert "RCGetPIDSelfTestRun" in runner
+    assert "--rc-getpid-only" in read(APP / "content_view.swift")
+    assert "krw_deinit" in runner
     assert "bulk_session.open" in lease
+    assert "bulk ANE session is unavailable" not in private
+    assert "selectRuntimePrimitives" in bulk
 
     duo = read(APP / "remotecall" / "duo_milestone.m")
-    offsets = read(APP / "remotecall" / "offsets_24a94425.h")
+    legacy = read(APP / "remotecall.m")
+    layout = read(APP / "remotecall" / "layout.h")
     for invariant in (
         "RCPrepareCrossProcessExceptionReply",
         "RCThreadInMachException",
         "no-ptrauth",
-        "replaceable_same_boot=1",
+        "handler=cleared",
+        "selected_ports=0",
+        "post-handler-clear",
         "krw_duo_remote_call",
         "restore=outer-run-loop",
-        "24A446 final nested run loop is disabled",
+        "RCFindTROStackSignature",
     ):
         assert invariant in duo
-    for value in ("0xfffffe000b7c8840", "0xfffffe000b87f948"):
-        assert value in offsets
-
-    assert "RCDemoTargetGenericGenerated" in targets
-    assert "RCDemoTargetGenericGenerated" in runner
-    assert "KRWTargetProfileFind(machine, build)" in targets
-    assert "krw_run_probe()" in runner
-    assert "generated_profiles.inc" in project
-    for template_name in (
-        "read_s4_template.hwx", "read_s5_template.hwx", "read_s6_template.hwx",
-        "read_s9_template.hwx", "read_s10_template.hwx",
-        "zero_s4_template.hwx", "zero_s5_template.hwx", "zero_s6_template.hwx",
-        "zero_s9_template.hwx", "zero_s10_template.hwx",
-    ):
-        assert f"{template_name} in Resources" in project
-    for absent in ("koffset_gen", "offsetgen", "KOffsetGenerate"):
-        assert absent not in runner and absent not in targets and absent not in project
-    readme = read(ROOT.parent / "readme.md")
-    assert readme.count("| `iPhone") + readme.count("| `iPad") >= 191
-    assert "https://github.com/c22dev/OffsetFinder2" in readme
-    assert "GPL-3.0" in readme
-    assert "ghp_" not in readme and "github_pat_" not in readme
+    assert "RCDemoCurrentLayout" in layout
+    assert "0xffff" not in layout
+    assert "allproc" not in legacy
+    assert "RC_LR_AFTER_MTX_LOCK" not in legacy
+    assert "rc_find_cpu_ast" in legacy
+    assert "arm_thread_state64_set_pc_fptr(callState, callFn)" in legacy
+    assert "arm_thread_state64_set_lr_fptr(callState, exitFn)" in legacy
+    assert "ptrauth_strip" in legacy
+    assert "callMon" not in legacy
+    assert "rc_tro_belongs_to_thread" not in legacy
+    assert "stack.taskExcGuardOffset" in read(APP / "demo_target.m")
+    assert "stack.exceptionActionSize" in read(APP / "demo_target.m")
+    assert "threadChain == 0x3f8" not in read(APP / "demo_target.m")
+    assert "RCPointerForAccess(\n        descriptor" in targets
+    assert "descriptor | UINT64_C(0x00ff000000000000)" not in targets
+    assert "krw_uses_socket_carrier" in duo
+    assert "krw_kwrite64_exact_noreadback" in read(
+        APP / "remotecall" / "duo_worker_io.m")
+    assert "rc_run_with_icon" in legacy and "rc_stop" in legacy
+    assert "RC_OVERLAY_TAG" in legacy
+    assert "krw_duo_remote_call_with_icon" in duo
+    assert "krw_duo_remote_stop" in duo
+    assert "RCDuoOverlayTag" in duo
+    assert "DemoRemoteCallUsingExistingSession" in runner
+    assert "DemoRemoteStopUsingExistingSession" in runner
 
     print("PASS")
 

@@ -7,34 +7,9 @@
 
 #import "krw.h"
 
-// Minimal shim of the libjailbreak surface used by the RemoteCall code, with
-// hardcoded iPhone12,8 / iOS 27.2.1 (24B156) constants.  The spelling of
-// ksymbol()/koffsetof()/ksizeof() matches libjailbreak so the ported code is
-// unchanged.  Values marked "repo" were cross-checked in the 24B156
-// kernelcache/KDK; "live" were verified on device through the KRW proof.
-typedef struct { uint64_t allproc; } rc_symbols_t;
-
-typedef struct {
-    struct { uint64_t pid, struct_size; } proc;            // pid 0x60 live
-    struct { uint64_t itk_space, map, threads, exc_guard, struct_size; } task;
-    struct { uint64_t pmap; } vm_map;
-    struct { uint64_t ttep; } pmap;
-    struct { uint64_t table; } ipc_space;                  // 0x48 repo
-    struct { uint64_t object, struct_size; } ipc_entry;    // 0x18 stride repo
-    struct { uint64_t kobject; } ipc_port;                 // 0x50 repo
-} rc_structs_t;
-
-typedef struct { uint64_t slide; } rc_constants_t;
-
-typedef struct {
-    rc_constants_t kernelConstant;
-    rc_symbols_t kernelSymbol;
-    rc_structs_t kernelStruct;
-} rc_system_info_t;
-
-extern rc_system_info_t gSystemInfo;
-
-void rc_compat_init(uint64_t slide);
+/// Binds the legacy RemoteCall helpers to the live layout that
+/// RCDemoResolveTarget already proved for this boot.
+BOOL rc_compat_init(void);
 
 int kreadbuf(uint64_t va, void *out, size_t len);
 uint64_t kread64(uint64_t va);
@@ -53,10 +28,3 @@ uint64_t task_get_ipc_port_kobject(uint64_t task, mach_port_t port);
 
 void jbinfo_initialize_boot_constants(void);
 void libjailbreak_translation_init(void);
-
-#define kconstant(name) (gSystemInfo.kernelConstant.name)
-#define ksymbol(name) \
-    (gSystemInfo.kernelSymbol.name ? \
-        (gSystemInfo.kernelConstant.slide + gSystemInfo.kernelSymbol.name) : 0)
-#define koffsetof(structname, member) (gSystemInfo.kernelStruct.structname.member)
-#define ksizeof(structname) (gSystemInfo.kernelStruct.structname.struct_size)
