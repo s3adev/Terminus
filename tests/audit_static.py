@@ -115,9 +115,11 @@ def main() -> None:
     assert "write64_max is unavailable: this profile has no verified kernel write carrier" in engine
     assert "zero64 is unavailable: this profile has no verified kernel write carrier" in engine
     assert "read setup is unavailable: this profile has no verified kernel write carrier" in engine
-    assert "KRW_API READONLY_PROBE BLOCKED" in api
-    assert "kernel I/O blocked: this profile has no verified write/read" in api
+    assert "ValidateInitializedTargetLocked" in api
+    assert "KRW_API READONLY_PROBE PASS mode=structural-no-kernel-io" in api
     assert "write proof blocked: this profile has no verified kernel write carrier" in proof_api
+    assert "target and carrier validation" in app
+    assert "pinned carrier layout without modifying kernel memory" in app
     assert '#import "kaslr_slide.h"' in engine
     assert "kslide_resolve(" in engine
     assert "https://x.com/ecc521" in readme

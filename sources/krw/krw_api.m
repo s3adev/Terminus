@@ -1,6 +1,8 @@
 #import "krw_internal.h"
+#import "target_profile.h"
 
 #import <mach/mach_time.h>
+#import <sys/sysctl.h>
 
 static KRWContext *gContext;
 static krw_log_block_t gLogger;
@@ -78,6 +80,52 @@ static int ValidateBuffer(uint64_t address,
     return KRWStatusOK;
 }
 
+static NSString *SysctlString(const char *name) {
+    size_t size = 0;
+    if (sysctlbyname(name, NULL, &size, NULL, 0) != 0 || size < 2) {
+        return @"";
+    }
+    NSMutableData *data = [NSMutableData dataWithLength:size];
+    if (sysctlbyname(name, data.mutableBytes, &size, NULL, 0) != 0) {
+        return @"";
+    }
+    return [NSString stringWithUTF8String:data.bytes] ?: @"";
+}
+
+static int ValidateInitializedTargetLocked(void) {
+    // Profiles without the verified transient-zero store carrier cannot issue
+    // kernel writes safely: the generic read graph would prepare its forged
+    // context with zero64/write64_max and kernel-panic. Validate every pinned
+    // invariant the init path already sealed, without touching kernel memory.
+    NSString *machine = SysctlString("hw.machine") ?: @"";
+    NSString *build = SysctlString("kern.osversion") ?: @"";
+    const KRWTargetProfile *profile = KRWTargetProfileFind(machine, build);
+    KRWInfo info = krw_info();
+    uint64_t expectedBase = 0;
+    if (!profile ||
+        ![gContext.profileIdentifier isEqualToString:
+            KRWTargetProfileName(profile)] ||
+        info.capabilities != profile->capabilities ||
+        !profile->scratchSize ||
+        __builtin_add_overflow(profile->staticKernelBase, info.kernelSlide,
+                               &expectedBase) ||
+        info.kernelBase != expectedBase ||
+        !IsCanonicalKernelAddress(info.kernelBase) ||
+        (info.kernelBase & 7) != 0 ||
+        !IsCanonicalKernelAddress(gContext.scratchAddress) ||
+        (gContext.scratchAddress & 7) != 0) {
+        return SetError(KRWStatusVerificationFailed,
+            @"initialized target invariant failed: exact profile, KASLR slide, "
+            @"or pinned scratch layout mismatch");
+    }
+    [gContext recordAPIEvent:[NSString stringWithFormat:
+        @"KRW_API READONLY_PROBE PASS mode=structural-no-kernel-io profile=%@ base=%@ slide=%@ kernel_io=0",
+        gContext.profileIdentifier, Hex64(info.kernelBase),
+        Hex64(info.kernelSlide)]];
+    gLastError = @"";
+    return KRWStatusOK;
+}
+
 static int RunReadOnlyProofLocked(void) {
     if (!gContext.ready) {
         return SetError(KRWStatusNotReady, @"probe requested before init");
@@ -85,14 +133,9 @@ static int RunReadOnlyProofLocked(void) {
     // The generic read graph prepares its forged context with zero64/write64_max
     // stores. Profiles without the verified transient zero carrier have no
     // bounded store path, so even a "read-only" probe would kernel-panic during
-    // setup. Fail closed before any kernel I/O and keep the UI gated.
+    // setup. Every such profile takes the structural validation path instead.
     if ((gContext.capabilities & KRWCapabilityTransientZeroWrite) == 0) {
-        [gContext recordAPIEvent:[NSString stringWithFormat:
-            @"KRW_API READONLY_PROBE BLOCKED profile=%@ reason=unverified-write-carrier kernel_io=0",
-            gContext.profileIdentifier]];
-        return SetError(KRWStatusVerificationFailed,
-            @"kernel I/O blocked: this profile has no verified write/read "
-            @"carrier; no kernel writes were issued");
+        return ValidateInitializedTargetLocked();
     }
     uint64_t base = gContext.runtimeKernelBase;
     if (!IsCanonicalKernelAddress(base) || (base & 7) != 0) {

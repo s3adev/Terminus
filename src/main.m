@@ -304,12 +304,16 @@ static const CGFloat kControlHeight = 44.0;
         KRWInfo sessionInfo = krw_info();
         BOOL stableSocket = sessionInfo.primitiveReadSize == sizeof(uint64_t) &&
             sessionInfo.sourceGuardSize == 0;
-        NSString *suite = @"kernel I/O conformance";
+        BOOL verifiedStoreCarrier =
+            (sessionInfo.capabilities & KRWCapabilityTransientZeroWrite) != 0;
+        NSString *suite = (stableSocket || verifiedStoreCarrier) ?
+            @"kernel I/O conformance" : @"target and carrier validation";
         if (stableSocket) {
             suite = @"stable socket regression";
         } else if (bulkProofDuringInit) {
             suite = @"bulk regression";
-        } else if ([machine isEqualToString:@"iphone19,4"] &&
+        } else if (verifiedStoreCarrier &&
+                   [machine isEqualToString:@"iphone19,4"] &&
                    [build isEqualToString:@"24a94425"]) {
             suite = @"libkrw conformance";
         }
@@ -318,7 +322,9 @@ static const CGFloat kControlHeight = 44.0;
             [self appendStage:[NSString stringWithFormat:@"2/2  %@", suite]];
             [self append:stableSocket ?
                 @"Checking a kernel read, write, restore, and 128 socket reads." :
-                @"Verifying kernel base reads without modifying kernel memory."];
+                (verifiedStoreCarrier ?
+                    @"Verifying kernel base reads without modifying kernel memory." :
+                    @"Validating target profile, KASLR slide, and pinned carrier layout without modifying kernel memory.")];
             status = krw_run_probe();
             if (status != KRWStatusOK) {
                 NSString *proofError = [krw_last_error() copy];
