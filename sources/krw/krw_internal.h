@@ -70,6 +70,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (BOOL)isStableSocketCarrierActive;
 - (BOOL)openStableSocketCarrierWithError:(NSError **)error;
 - (void)markStableSocketCarrierANEStopped;
+- (BOOL)hasQuiescedStableSocketCarrier;
 - (BOOL)socketCarrierReadAtAddress:(uint64_t)address
                            output:(void *)output
                              size:(size_t)size

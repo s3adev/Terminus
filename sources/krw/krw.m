@@ -4703,6 +4703,10 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     _socketCarrierANEStopped = _socketCarrierActive;
 }
 
+- (BOOL)hasQuiescedStableSocketCarrier {
+    return _socketCarrierActive && _socketCarrierANEStopped;
+}
+
 - (BOOL)runSocketMbufProbeKeepingCarrier:(BOOL)keepCarrier
                                   error:(NSError **)error {
     const KRWSocketTarget *target = SocketTargetForProfile(_profile);

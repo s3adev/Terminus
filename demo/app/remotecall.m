@@ -2015,9 +2015,11 @@ static uint64_t rc_msg(rc_session *s, uint64_t recv, const char *sel,
 // return value stays in d0 across the exception round trip.
 
 #define RC_SPILL_BYTES   80
-#define RC_SPILL_STRIDE  0x50
+#define RC_SPILL_STRIDE  80
 #define RC_TABLE_MAX     0x140
 #define RC_PHASE_PAUSE_US (12 * 1000 * 1000ULL)
+#define RC_OVERLAY_TAG   0x5243444d
+#define RC_ICON_MAX_BYTES (1024 * 1024)
 
 // kern.bootsessionuuid is withheld from third-party apps on this build, so the
 // cache boot key uses the exact kern.boottime tuple instead.
@@ -2102,10 +2104,46 @@ static void rc_store_sb_proc(uint64_t proc, int32_t pid)
     [cache writeToFile:rc_sb_cache_path() atomically:YES];
 }
 
-int rc_run(void (^progress)(NSInteger stage))
+static BOOL rc_remote_stop_overlay(rc_session *s, uint64_t appCls)
+{
+    uint64_t app = rc_msg(s, appCls, "sharedApplication", 0, 0, 0, 0, 0);
+    uint64_t wins = app ? rc_msg(s, app, "windows", 0, 0, 0, 0, 0) : 0;
+    if (!wins) return NO;
+    uint64_t count = rc_msg(s, wins, "count", 0, 0, 0, 0, 0);
+    if (count > 128) count = 128;
+    for (uint64_t index = 0; index < count; index++) {
+        uint64_t win = rc_msg(s, wins, "objectAtIndex:", 1, index, 0, 0, 0);
+        if (!win) continue;
+        uint64_t tag = rc_msg(s, win, "tag", 0, 0, 0, 0, 0);
+        if ((uint32_t)tag != RC_OVERLAY_TAG) continue;
+        rc_msg(s, win, "setHidden:", 1, 1, 0, 0, 0);
+        uint64_t subs = rc_msg(s, win, "subviews", 0, 0, 0, 0, 0);
+        uint64_t iv = subs ?
+            rc_msg(s, subs, "firstObject", 0, 0, 0, 0, 0) : 0;
+        if (iv) {
+            uint64_t layer = rc_msg(s, iv, "layer", 0, 0, 0, 0, 0);
+            if (layer) {
+                rc_msg(s, layer, "removeAllAnimations", 0, 0, 0, 0, 0);
+            }
+            rc_msg(s, iv, "removeFromSuperview", 0, 0, 0, 0, 0);
+        }
+        NSLog(@"[rc] stop: overlay hidden win=%#llx", win);
+        return YES;
+    }
+    NSLog(@"[rc] stop: overlay already absent");
+    return YES;
+}
+
+static int rc_run_internal(NSData *iconData, BOOL stopOnly,
+                           void (^progress)(NSInteger stage))
 {
     int ok = 0;
     NSLog(@"[rc] demo start");
+    if (iconData.length > RC_ICON_MAX_BYTES) {
+        NSLog(@"[rc] demo: icon too large (%lu bytes)",
+              (unsigned long)iconData.length);
+        return -1;
+    }
     jbinfo_initialize_boot_constants();
     if (progress) progress(0);
 
@@ -2182,44 +2220,40 @@ int rc_run(void (^progress)(NSInteger stage))
     uint64_t numCls = rc_nsclass("NSNumber");
     uint64_t animCls = rc_nsclass("CABasicAnimation");
     uint64_t timingCls = rc_nsclass("CAMediaTimingFunction");
+    uint64_t dataCls = rc_nsclass("NSData");
     if (!appCls || !winCls || !imgCls || !ivCls || !strCls || !numCls ||
         !animCls) {
         NSLog(@"[rc] demo: class resolution failed");
         return -1;
     }
 
-    // String table: the @2x logo's absolute path plus animation keys.
-    NSString *imgPath =
-        [[NSBundle mainBundle] pathForResource:@"revealer_squircle"
-                                        ofType:@"png"];
-    if (!imgPath.length) {
-        NSLog(@"[rc] demo: revealer_squircle.png missing from the app bundle");
-        return -1;
-    }
+    // String table: animation keys and the SF Symbol fallback. The icon bytes
+    // are spilled separately so SpringBoard never has to read our sandbox.
     char table[RC_TABLE_MAX] = {0};
     size_t len = 0;
-    const char *path = imgPath.fileSystemRepresentation;
-    size_t pathLen = strlen(path) + 1;
-    if (pathLen >= RC_TABLE_MAX) return -1;
-    memcpy(table, path, pathLen);
-    len = pathLen;
-    size_t offKeyX = len;
-    strcpy(table + len, "position.x"); len += sizeof("position.x");
-    size_t offKeyY = len;
-    strcpy(table + len, "position.y"); len += sizeof("position.y");
-    size_t offKeyBX = len;
-    strcpy(table + len, "x"); len += sizeof("x");
-    size_t offKeyBY = len;
-    strcpy(table + len, "y"); len += sizeof("y");
-    size_t offDurX = len;
-    strcpy(table + len, "2.4"); len += sizeof("2.4");
-    size_t offDurY = len;
-    strcpy(table + len, "3.2"); len += sizeof("3.2");
-    size_t offStar = len;
-    strcpy(table + len, "star.fill"); len += sizeof("star.fill");
-    if (len > RC_TABLE_MAX) return -1;
-    int spills = (int)((len + RC_SPILL_BYTES - 1) / RC_SPILL_BYTES);
-    NSLog(@"[rc] demo: table=%zu bytes spills=%d path=%s", len, spills, path);
+    size_t offKeyX = 0, offKeyY = 0, offKeyBX = 0, offKeyBY = 0;
+    size_t offDurX = 0, offDurY = 0, offStar = 0;
+    int spills = 0;
+    if (!stopOnly) {
+        offKeyX = len;
+        strcpy(table + len, "position.x"); len += sizeof("position.x");
+        offKeyY = len;
+        strcpy(table + len, "position.y"); len += sizeof("position.y");
+        offKeyBX = len;
+        strcpy(table + len, "x"); len += sizeof("x");
+        offKeyBY = len;
+        strcpy(table + len, "y"); len += sizeof("y");
+        offDurX = len;
+        strcpy(table + len, "2.4"); len += sizeof("2.4");
+        offDurY = len;
+        strcpy(table + len, "3.2"); len += sizeof("3.2");
+        offStar = len;
+        strcpy(table + len, "star.fill"); len += sizeof("star.fill");
+        if (len > RC_TABLE_MAX) return -1;
+        spills = (int)((len + RC_SPILL_BYTES - 1) / RC_SPILL_BYTES);
+        NSLog(@"[rc] demo: table=%zu bytes spills=%d iconsize=%lu",
+              len, spills, (unsigned long)iconData.length);
+    }
 
     rc_session s;
     if (!rc_session_start(&s, thread, tro, task)) {
@@ -2227,6 +2261,10 @@ int rc_run(void (^progress)(NSInteger stage))
         return -1;
     }
     if (progress) progress(1);
+    if (stopOnly) {
+        ok = rc_remote_stop_overlay(&s, appCls) ? 1 : 0;
+        goto out;
+    }
 
     // ---- phase 1: scratch buffer, planted strings, overlay window ----
     uint64_t buf = rc_session_call(&s, mallocFn, (uint64_t[]){0x400}, 1, 8000);
@@ -2256,6 +2294,7 @@ int rc_run(void (^progress)(NSInteger stage))
     rc_session_call(&s, difftimeFn, (uint64_t[]){1000000, 0}, 2, 8000);
     rc_msg(&s, win, "setWindowLevel:", 0, 0, 0, 0, 0);
     rc_msg(&s, win, "setUserInteractionEnabled:", 1, 0, 0, 0, 0);
+    rc_msg(&s, win, "setTag:", 1, RC_OVERLAY_TAG, 0, 0, 0);
     NSLog(@"[rc] demo: phase 1 done, restoring for run-loop checkin");
     rc_session_stop(&s, 8000);
     usleep(RC_PHASE_PAUSE_US);
@@ -2263,13 +2302,35 @@ int rc_run(void (^progress)(NSInteger stage))
     if (progress) progress(2);
 
     // ---- phase 2: image view ----
-    uint64_t pathStr = rc_msg(&s, strCls, "stringWithUTF8String:", 1,
-                              buf, 0, 0, 0);
-    uint64_t img = pathStr ?
-        rc_msg(&s, imgCls, "imageWithContentsOfFile:", 1, pathStr, 0, 0, 0) : 0;
+    uint64_t img = 0;
+    if (iconData.length && dataCls) {
+        size_t iconLength = iconData.length;
+        size_t iconSpills = (iconLength + RC_SPILL_BYTES - 1) /
+            RC_SPILL_BYTES;
+        uint64_t iconBuf = rc_session_call(&s, mallocFn,
+            (uint64_t[]){iconSpills * RC_SPILL_BYTES}, 1, 8000);
+        if (iconBuf) {
+            const uint8_t *bytes = iconData.bytes;
+            for (size_t i = 0; i < iconSpills; i++) {
+                uint64_t chunk[10] = {0};
+                size_t remaining = iconLength - i * RC_SPILL_BYTES;
+                if (remaining > RC_SPILL_BYTES) remaining = RC_SPILL_BYTES;
+                memcpy(chunk, bytes + i * RC_SPILL_BYTES, remaining);
+                rc_session_call_data(&s, setjmpFn,
+                    (uint64_t[]){iconBuf + i * RC_SPILL_BYTES}, 1,
+                    chunk, 10, 8000);
+            }
+            uint64_t dataObj = rc_msg(&s, dataCls,
+                "dataWithBytes:length:", 2, iconBuf, iconLength, 0, 0);
+            if (dataObj) {
+                img = rc_msg(&s, imgCls, "imageWithData:", 1,
+                             dataObj, 0, 0, 0);
+            }
+            NSLog(@"[rc] demo: icon=%zu bytes data=%#llx img=%#llx",
+                  iconLength, dataObj, img);
+        }
+    }
     if (!img) {
-        // Sandbox could not read the bundle: fall back to an SF Symbol so the
-        // demo still proves the chain end to end.
         uint64_t sfName = rc_msg(&s, strCls, "stringWithUTF8String:", 1,
                                  buf + offStar, 0, 0, 0);
         uint64_t symCfg = 0;
@@ -2283,7 +2344,7 @@ int rc_run(void (^progress)(NSInteger stage))
                    sfName, symCfg, 0, 0) :
             rc_msg(&s, imgCls, "systemImageNamed:", 1, sfName, 0, 0, 0);
     }
-    NSLog(@"[rc] demo: path=%#llx img=%#llx", pathStr, img);
+    NSLog(@"[rc] demo: img=%#llx", img);
     if (!img) goto out;
     // The bundled PNG is 200x200 pixels: load it as a 2x image so the view
     // is 100x100 points and the sprite is crisp on a 2x display.
@@ -2371,4 +2432,22 @@ out:
     }
     NSLog(@"[rc] demo done ok=%d", ok);
     return ok ? 0 : -1;
+}
+
+int rc_run_with_icon(NSData *iconData, void (^progress)(NSInteger stage))
+{
+    return rc_run_internal(iconData, NO, progress);
+}
+
+int rc_run(void (^progress)(NSInteger stage))
+{
+    NSString *path = [NSBundle.mainBundle
+        pathForResource:@"revealer_squircle" ofType:@"png"];
+    NSData *icon = path ? [NSData dataWithContentsOfFile:path] : nil;
+    return rc_run_internal(icon, NO, progress);
+}
+
+int rc_stop(void (^progress)(NSInteger stage))
+{
+    return rc_run_internal(nil, YES, progress);
 }

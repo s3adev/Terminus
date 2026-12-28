@@ -1,4 +1,5 @@
 #import "krw.h"
+#import "demo_remote.h"
 
 #import <UIKit/UIKit.h>
 #import <sys/sysctl.h>
@@ -17,16 +18,83 @@ static NSString *SystemValue(const char *name)
     return [NSString stringWithUTF8String:data.bytes] ?: @"?";
 }
 
+static const CGFloat kControlHeight = 44.0;
+
 @interface TerminusViewController : UIViewController
+    <UIImagePickerControllerDelegate, UINavigationControllerDelegate>
 @property(nonatomic) UITextView *output;
 @property(nonatomic) UIButton *runButton;
+@property(nonatomic) UIButton *demoButton;
+@property(nonatomic) UIButton *stopButton;
+@property(nonatomic) UIButton *iconButton;
 @property(nonatomic) NSMutableArray<NSString *> *pendingLogs;
 @property(nonatomic) BOOL logFlushPending;
 @property(nonatomic) BOOL running;
 @property(nonatomic) BOOL autoStarted;
+@property(nonatomic) BOOL testsPassed;
+@property(nonatomic) BOOL overlayActive;
 @end
 
 @implementation TerminusViewController
+
++ (NSString *)customIconPath
+{
+    return [NSHomeDirectory()
+        stringByAppendingPathComponent:@"Documents/custom_icon.png"];
+}
+
++ (NSData *)selectedIconData
+{
+    NSData *custom = [NSData dataWithContentsOfFile:[self customIconPath]];
+    if (custom.length) return custom;
+    NSString *fallback = [NSBundle.mainBundle
+        pathForResource:@"revealer_squircle" ofType:@"png"];
+    return fallback ? [NSData dataWithContentsOfFile:fallback] : nil;
+}
+
++ (NSData *)iconPNGDataFromImage:(UIImage *)image
+{
+    if (!image || image.size.width <= 0 || image.size.height <= 0) return nil;
+    const CGFloat side = 100.0;
+    UIGraphicsImageRendererFormat *format =
+        [UIGraphicsImageRendererFormat preferredFormat];
+    format.scale = 2.0;
+    format.opaque = NO;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc]
+        initWithSize:CGSizeMake(side, side) format:format];
+    UIImage *square = [renderer imageWithActions:
+        ^(UIGraphicsImageRendererContext *context) {
+            CGFloat scale = MAX(side / image.size.width, side / image.size.height);
+            CGSize drawn = CGSizeMake(image.size.width * scale,
+                                      image.size.height * scale);
+            [image drawInRect:CGRectMake((side - drawn.width) / 2.0,
+                                         (side - drawn.height) / 2.0,
+                                         drawn.width, drawn.height)];
+        }];
+    NSData *png = UIImagePNGRepresentation(square);
+    if (png.length <= 256 * 1024) return png;
+    // Keep the remote byte-spill bounded; JPEG is smaller and the overlay
+    // decodes either format through imageWithData:.
+    NSData *jpeg = UIImageJPEGRepresentation(square, 0.85);
+    return jpeg.length < png.length ? jpeg : png;
+}
+
+- (UIButton *)makeButtonWithTitle:(NSString *)title action:(SEL)action
+{
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    button.translatesAutoresizingMaskIntoConstraints = NO;
+    button.backgroundColor = UIColor.whiteColor;
+    button.tintColor = UIColor.blackColor;
+    button.titleLabel.font = [UIFont monospacedSystemFontOfSize:14
+                                                       weight:UIFontWeightSemibold];
+    [button setTitle:title forState:UIControlStateNormal];
+    [button setTitleColor:UIColor.blackColor forState:UIControlStateNormal];
+    [button setTitleColor:UIColor.grayColor forState:UIControlStateDisabled];
+    [button addTarget:self action:action
+     forControlEvents:UIControlEventTouchUpInside];
+    [button.heightAnchor constraintEqualToConstant:kControlHeight].active = YES;
+    return button;
+}
 
 - (NSString *)headerText
 {
@@ -51,18 +119,30 @@ static NSString *SystemValue(const char *name)
     self.output.text = self.headerText;
     self.pendingLogs = [NSMutableArray array];
 
-    self.runButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    self.runButton.translatesAutoresizingMaskIntoConstraints = NO;
-    self.runButton.backgroundColor = UIColor.whiteColor;
-    self.runButton.tintColor = UIColor.blackColor;
-    self.runButton.titleLabel.font = [UIFont monospacedSystemFontOfSize:14
-                                                               weight:UIFontWeightSemibold];
-    [self.runButton setTitle:@"RUN TESTS" forState:UIControlStateNormal];
-    [self.runButton addTarget:self action:@selector(run)
-             forControlEvents:UIControlEventTouchUpInside];
+    self.runButton = [self makeButtonWithTitle:@"RUN TESTS"
+                                        action:@selector(run)];
+    self.demoButton = [self makeButtonWithTitle:@"SPRINGBOARD DEMO"
+                                         action:@selector(runDemo)];
+    self.stopButton = [self makeButtonWithTitle:@"STOP BOUNCE"
+                                         action:@selector(stopDemo)];
+    self.iconButton = [self makeButtonWithTitle:@"UPLOAD ICON"
+                                         action:@selector(pickIcon)];
+
+    UIStackView *row = [[UIStackView alloc]
+        initWithArrangedSubviews:@[self.demoButton, self.stopButton]];
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+    row.axis = UILayoutConstraintAxisHorizontal;
+    row.spacing = 8;
+    row.distribution = UIStackViewDistributionFillEqually;
+
+    UIStackView *controls = [[UIStackView alloc]
+        initWithArrangedSubviews:@[self.runButton, row, self.iconButton]];
+    controls.translatesAutoresizingMaskIntoConstraints = NO;
+    controls.axis = UILayoutConstraintAxisVertical;
+    controls.spacing = 8;
 
     [self.view addSubview:self.output];
-    [self.view addSubview:self.runButton];
+    [self.view addSubview:controls];
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[
         [self.output.topAnchor constraintEqualToAnchor:safe.topAnchor],
@@ -70,13 +150,26 @@ static NSString *SystemValue(const char *name)
                                                   constant:12],
         [self.output.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor
                                                    constant:-12],
-        [self.output.bottomAnchor constraintEqualToAnchor:self.runButton.topAnchor],
-        [self.runButton.leadingAnchor constraintEqualToAnchor:self.output.leadingAnchor],
-        [self.runButton.trailingAnchor constraintEqualToAnchor:self.output.trailingAnchor],
-        [self.runButton.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor
-                                                    constant:-10],
-        [self.runButton.heightAnchor constraintEqualToConstant:44],
+        [self.output.bottomAnchor constraintEqualToAnchor:controls.topAnchor
+                                                  constant:-8],
+        [controls.leadingAnchor constraintEqualToAnchor:self.output.leadingAnchor],
+        [controls.trailingAnchor constraintEqualToAnchor:self.output.trailingAnchor],
+        [controls.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor
+                                             constant:-10],
+        [row.heightAnchor constraintEqualToConstant:kControlHeight],
     ]];
+    [self updateControls];
+}
+
+- (void)updateControls
+{
+    self.demoButton.hidden = !self.testsPassed;
+    self.stopButton.hidden = !self.testsPassed;
+    self.runButton.enabled = !self.running && !self.testsPassed;
+    self.demoButton.enabled = !self.running && self.testsPassed;
+    self.stopButton.enabled = !self.running && self.testsPassed &&
+                              self.overlayActive;
+    self.iconButton.enabled = !self.running;
 }
 
 - (void)viewDidAppear:(BOOL)animated
@@ -143,9 +236,16 @@ static NSString *SystemValue(const char *name)
 {
     dispatch_async(dispatch_get_main_queue(), ^{
         self.running = NO;
+        self.testsPassed = status == KRWStatusOK && krw_is_ready();
+        self.overlayActive = NO;
         self.runButton.enabled = status != KRWStatusOK;
         [self.runButton setTitle:status == KRWStatusOK ? @"PASS" : @"TRY AGAIN"
                          forState:UIControlStateNormal];
+        [self.demoButton setTitle:@"SPRINGBOARD DEMO"
+                         forState:UIControlStateNormal];
+        [self.stopButton setTitle:@"STOP BOUNCE"
+                         forState:UIControlStateNormal];
+        [self updateControls];
     });
 }
 
@@ -153,7 +253,10 @@ static NSString *SystemValue(const char *name)
 {
     if (self.running) return;
     self.running = YES;
+    self.testsPassed = NO;
+    self.overlayActive = NO;
     self.runButton.enabled = NO;
+    [self updateControls];
     self.output.text = self.headerText;
     [self.runButton setTitle:@"INITIALIZING" forState:UIControlStateNormal];
     [self appendStage:@"1/2  Initialize"];
@@ -203,7 +306,7 @@ static NSString *SystemValue(const char *name)
         } else if (bulkProofDuringInit) {
             suite = @"bulk regression";
         } else if ([machine isEqualToString:@"iphone19,4"] &&
-                   [build isEqualToString:@"24A94425"]) {
+                   [build isEqualToString:@"24a94425"]) {
             suite = @"libkrw conformance";
         }
         if (stableSocket || !proofDuringInit) {
@@ -215,13 +318,6 @@ static NSString *SystemValue(const char *name)
             status = krw_run_probe();
             if (status != KRWStatusOK) {
                 NSString *proofError = [krw_last_error() copy];
-                if (stableSocket) {
-                    int closeStatus = krw_deinit();
-                    if (closeStatus != KRWStatusOK) {
-                        [self append:[NSString stringWithFormat:
-                            @"Cleanup failed: %@", krw_last_error()]];
-                    }
-                }
                 [self appendStage:@"FAIL"];
                 [self append:proofError ?: @"Conformance failed."];
                 [self finish:status];
@@ -230,22 +326,136 @@ static NSString *SystemValue(const char *name)
         }
 
         KRWInfo info = krw_info();
-        if (stableSocket) {
-            status = krw_deinit();
-            if (status != KRWStatusOK) {
-                [self appendStage:@"FAIL"];
-                [self append:[NSString stringWithFormat:
-                    @"Socket cleanup failed: %@", krw_last_error()]];
-                [self finish:status];
-                return;
-            }
-        }
+        // Keep the verified carrier live: the SpringBoard demo reuses this
+        // exact session and must not re-run initialization or ANE teardown.
         [self appendStage:@"PASS"];
         [self append:[NSString stringWithFormat:@"%@ passed.", suite]];
         [self append:[NSString stringWithFormat:
             @"Kernel base: %#llx\nKernel slide: %#llx\nCapabilities: %#llx",
             info.kernelBase, info.kernelSlide, info.capabilities]];
         [self finish:KRWStatusOK];
+    });
+}
+
+- (void)pickIcon
+{
+    if (self.running) return;
+    UIImagePickerController *picker = [UIImagePickerController new];
+    picker.sourceType = UIImagePickerControllerSourceTypePhotoLibrary;
+    picker.allowsEditing = YES;
+    picker.delegate = self;
+    [self presentViewController:picker animated:YES completion:nil];
+}
+
+- (void)imagePickerController:(UIImagePickerController *)picker
+    didFinishPickingMediaWithInfo:(NSDictionary<UIImagePickerControllerInfoKey,id> *)info
+{
+    UIImage *image = info[UIImagePickerControllerEditedImage] ?:
+        info[UIImagePickerControllerOriginalImage];
+    NSData *png = [TerminusViewController iconPNGDataFromImage:image];
+    [picker dismissViewControllerAnimated:YES completion:^{
+        if (!png.length) {
+            [self append:@"Icon upload failed: could not encode image."];
+            return;
+        }
+        NSError *writeError = nil;
+        BOOL saved = [png writeToFile:[TerminusViewController customIconPath]
+                              options:NSDataWritingAtomic
+                                error:&writeError];
+        if (saved) {
+            [self append:[NSString stringWithFormat:
+                @"Custom icon saved (%lu bytes). It will appear on SpringBoard when the demo runs.",
+                (unsigned long)png.length]];
+        } else {
+            [self append:[NSString stringWithFormat:
+                @"Icon upload failed: %@",
+                writeError.localizedDescription ?: @"write error"]];
+        }
+    }];
+}
+
+- (void)imagePickerControllerDidCancel:(UIImagePickerController *)picker
+{
+    [picker dismissViewControllerAnimated:YES completion:nil];
+}
+
+- (void)runDemo
+{
+    if (self.running || !self.testsPassed || !krw_is_ready()) return;
+    self.running = YES;
+    [self updateControls];
+    [self.demoButton setTitle:@"RUNNING DEMO" forState:UIControlStateNormal];
+    [self appendStage:@"SpringBoard Demo"];
+    [self append:@"Using the live KRW session to find SpringBoard and install the overlay."];
+    NSData *iconData = [TerminusViewController selectedIconData];
+    if (iconData.length) {
+        [self append:[NSString stringWithFormat:@"Overlay icon: %lu bytes.",
+            (unsigned long)iconData.length]];
+    } else {
+        [self append:@"Overlay icon: fallback SF Symbol."];
+    }
+
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSString *error = nil;
+        BOOL passed = DemoRemoteCallUsingExistingSession(iconData,
+            ^(NSInteger stage) {
+                NSString *line = stage == 0 ? @"Finding SpringBoard..." :
+                    stage == 1 ? @"Session established, installing overlay..." :
+                    [NSString stringWithFormat:@"RemoteCall phase %ld...",
+                        (long)stage + 1];
+                [self append:line];
+            }, &error);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self.running = NO;
+            if (passed) {
+                self.overlayActive = YES;
+                [self appendStage:@"DEMO PASS"];
+                [self append:@"SpringBoard overlay installed. Use STOP BOUNCE to hide it."];
+                [self.demoButton setTitle:@"SHOW DEMO AGAIN"
+                                 forState:UIControlStateNormal];
+            } else {
+                [self appendStage:@"DEMO FAIL"];
+                [self append:error ?: @"RemoteCall failed."];
+                [self.demoButton setTitle:@"SPRINGBOARD DEMO"
+                                 forState:UIControlStateNormal];
+            }
+            [self.stopButton setTitle:@"STOP BOUNCE"
+                             forState:UIControlStateNormal];
+            [self updateControls];
+        });
+    });
+}
+
+- (void)stopDemo
+{
+    if (self.running || !self.overlayActive || !krw_is_ready()) return;
+    self.running = YES;
+    [self updateControls];
+    [self.stopButton setTitle:@"STOPPING" forState:UIControlStateNormal];
+    [self appendStage:@"Stop Overlay"];
+    [self append:@"Hiding the SpringBoard window and removing the bounce animations."];
+
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSString *error = nil;
+        BOOL stopped = DemoRemoteStopUsingExistingSession(
+            ^(NSInteger stage) {
+                [self append:[NSString stringWithFormat:
+                    @"Stop phase %ld...", (long)stage + 1]];
+            }, &error);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self.running = NO;
+            if (stopped) {
+                self.overlayActive = NO;
+                [self appendStage:@"STOP PASS"];
+                [self append:@"Bounce stopped and overlay hidden."];
+            } else {
+                [self appendStage:@"STOP FAIL"];
+                [self append:error ?: @"Could not stop overlay."];
+            }
+            [self.stopButton setTitle:@"STOP BOUNCE"
+                             forState:UIControlStateNormal];
+            [self updateControls];
+        });
     });
 }
 

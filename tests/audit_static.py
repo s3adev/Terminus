@@ -47,8 +47,31 @@ def main() -> None:
     api = read(KRW / "krw_api.m")
     assert "@interface KRWContext" not in public
     assert "@interface KRWContext" in private
-    assert 'setTitle:@"RUN TESTS"' in app
+    assert 'makeButtonWithTitle:@"RUN TESTS"' in app
+    assert 'makeButtonWithTitle:@"SPRINGBOARD DEMO"' in app
+    assert 'makeButtonWithTitle:@"STOP BOUNCE"' in app
+    assert 'makeButtonWithTitle:@"UPLOAD ICON"' in app
     assert "status = krw_run_probe();" in app
+    assert "DemoRemoteCallUsingExistingSession" in app
+    assert "DemoRemoteStopUsingExistingSession" in app
+    assert "krw_deinit" not in app
+    plist = read(SRC / "info.plist")
+    assert "NSPhotoLibraryUsageDescription" in plist
+    demo_remote = read(ROOT / "demo" / "app" / "demo_remote.h")
+    assert "DemoRemoteCallUsingExistingSession" in demo_remote
+    assert "DemoRemoteStopUsingExistingSession" in demo_remote
+    demo_run = read(ROOT / "demo" / "app" / "demo_run.m")
+    assert "krw_duo_remote_call_with_icon" in demo_run
+    assert "krw_duo_remote_stop" in demo_run
+    assert "rc_run_with_icon" in demo_run
+    assert "rc_stop" in demo_run
+    legacy = read(ROOT / "demo" / "app" / "remotecall.m")
+    duo = read(ROOT / "demo" / "app" / "remotecall" / "duo_milestone.m")
+    for source in (legacy, duo):
+        assert "RC_OVERLAY_TAG" in source or "RCDuoOverlayTag" in source
+        assert "removeAllAnimations" in source
+        assert "imageWithData:" in source
+    assert "hasQuiescedStableSocketCarrier" in read(KRW / "krw_internal.h")
     assert "static int RunProofLocked(void)" in api
     proof_api = api[
         api.index("static int RunProofLocked(void)") : api.index("int krw_init(")

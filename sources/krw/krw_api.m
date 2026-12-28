@@ -226,7 +226,8 @@ int krw_init(krw_log_block_t logger) {
             }
             [gContext recordAPIEvent:@"KRW_API BULK_PROBE PASS"];
         }
-        if ([gContext supportsStableSocketCarrier]) {
+        if ([gContext supportsStableSocketCarrier] &&
+            ![gContext hasQuiescedStableSocketCarrier]) {
             NSError *carrierError = nil;
             if (![gContext openStableSocketCarrierWithError:&carrierError]) {
                 return SetError(KRWStatusVerificationFailed,
@@ -273,18 +274,23 @@ int krw_deinit(void) {
                                 @"cache-pointer cleanup failed"]);
                 }
             }
-            NSError *quiesceError = nil;
-            if (![gContext
-                    quiesceTransportWithTimeout:KRWDeinitQuiesceTimeout
-                                          error:&quiesceError]) {
-                return SetError(KRWStatusPrimitiveFailed,
-                    [NSString stringWithFormat:
-                        @"transport quiesce before deinit failed: %@",
-                        quiesceError.localizedDescription ?:
-                            @"ANE unload drain failed"]);
+            if (![gContext hasQuiescedStableSocketCarrier]) {
+                NSError *quiesceError = nil;
+                if (![gContext
+                        quiesceTransportWithTimeout:KRWDeinitQuiesceTimeout
+                                              error:&quiesceError]) {
+                    return SetError(KRWStatusPrimitiveFailed,
+                        [NSString stringWithFormat:
+                            @"transport quiesce before deinit failed: %@",
+                            quiesceError.localizedDescription ?:
+                                @"ANE unload drain failed"]);
+                }
+                [gContext recordAPIEvent:
+                    @"KRW_API DEINIT transport_quiesced=1"];
+            } else {
+                [gContext recordAPIEvent:
+                    @"KRW_API DEINIT transport_quiesced=1 source=carrier-ane-stopped"];
             }
-            [gContext recordAPIEvent:
-                @"KRW_API DEINIT transport_quiesced=1"];
             NSError *error = nil;
             if (![gContext teardownWithError:&error]) {
                 return SetError(KRWStatusPrimitiveFailed,

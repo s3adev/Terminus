@@ -8662,6 +8662,8 @@ enum {
     RCDuoOverlaySpillBytes = 80,
     RCDuoOverlayTableMax = 0x140,
     RCDuoOverlayPhasePauseSeconds = 12,
+    RCDuoOverlayTag = 0x5243444d,
+    RCDuoOverlayIconMaxBytes = 1024 * 1024,
 };
 
 static BOOL RCDuoTranslateSharedCacheAddress(
@@ -8908,6 +8910,7 @@ static BOOL RCDuoRunOverlay(
     RCDuoPACSigner *signer, uint64_t targetThread,
     uint64_t targetOriginalOptions, mach_port_t exceptionPort,
     RCDuoExceptionMessage *pending, BOOL *pendingActive,
+    NSData *iconData, BOOL stopOnly,
     void (^progress)(NSInteger), krw_log_block_t logger, NSError **error) {
     uint64_t objcMsgSend = (uint64_t)(uintptr_t)dlsym(RTLD_DEFAULT,
                                                          "objc_msgSend");
@@ -8945,9 +8948,14 @@ static BOOL RCDuoRunOverlay(
     uint64_t numberClass = RCDuoClass(signer, "NSNumber");
     uint64_t animationClass = RCDuoClass(signer, "CABasicAnimation");
     uint64_t timingClass = RCDuoClass(signer, "CAMediaTimingFunction");
+    uint64_t dataClass = RCDuoClass(signer, "NSData");
     if (!appClass || !windowClass || !imageClass || !imageViewClass ||
         !stringClass || !numberClass || !animationClass) {
         if (error) *error = RCError(165, @"UIKit class resolution failed");
+        return NO;
+    }
+    if (iconData.length > RCDuoOverlayIconMaxBytes) {
+        if (error) *error = RCError(171, @"overlay icon exceeds 1 MiB");
         return NO;
     }
 
@@ -8957,20 +8965,79 @@ static BOOL RCDuoRunOverlay(
     if (linearName && !RCDuoTranslateSharedCacheAddress(
             signer, linearName, NO, &linearName, error,
             @"kCAMediaTimingFunctionLinear")) return NO;
-    NSString *imagePath = [NSBundle.mainBundle
-        pathForResource:@"revealer_squircle" ofType:@"png"];
-    if (!imagePath.length) {
-        if (error) *error = RCError(166, @"overlay image is missing");
-        return NO;
+
+    if (stopOnly) {
+        uint64_t app = 0, windows = 0, count = 0, foundWindow = 0;
+        if (progress) progress(1);
+        if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+                exceptionPort, pending, pendingActive, objcMsgSend,
+                appClass, "sharedApplication", 0, 0, 0, 0, 0, &app,
+                logger, error) || !app ||
+            !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+                exceptionPort, pending, pendingActive, objcMsgSend,
+                app, "windows", 0, 0, 0, 0, 0, &windows, logger, error) ||
+            !windows ||
+            !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+                exceptionPort, pending, pendingActive, objcMsgSend,
+                windows, "count", 0, 0, 0, 0, 0, &count, logger, error))
+            return NO;
+        if (count > 128) count = 128;
+        for (uint64_t index = 0; index < count; ++index) {
+            uint64_t candidate = 0, tag = 0;
+            if (!RCDuoRemoteMessage(signer, targetThread,
+                    targetOriginalOptions, exceptionPort, pending,
+                    pendingActive, objcMsgSend, windows, "objectAtIndex:",
+                    1, index, 0, 0, 0, &candidate, logger, error))
+                return NO;
+            if (!candidate) continue;
+            if (!RCDuoRemoteMessage(signer, targetThread,
+                    targetOriginalOptions, exceptionPort, pending,
+                    pendingActive, objcMsgSend, candidate, "tag", 0,
+                    0, 0, 0, 0, &tag, logger, error)) return NO;
+            if ((uint32_t)tag == (uint32_t)RCDuoOverlayTag) {
+                foundWindow = candidate;
+                break;
+            }
+        }
+        if (!foundWindow) {
+            RCLog(logger, @"RC DUO STOP overlay=absent windows=%llu",
+                  (unsigned long long)count);
+            return YES;
+        }
+        if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+                exceptionPort, pending, pendingActive, objcMsgSend,
+                foundWindow, "setHidden:", 1, 1, 0, 0, 0, NULL, logger,
+                error)) return NO;
+        uint64_t subviews = 0, imageView = 0, layer = 0;
+        if (RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+                exceptionPort, pending, pendingActive, objcMsgSend,
+                foundWindow, "subviews", 0, 0, 0, 0, 0, &subviews, logger,
+                error) && subviews &&
+            RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+                exceptionPort, pending, pendingActive, objcMsgSend,
+                subviews, "firstObject", 0, 0, 0, 0, 0, &imageView, logger,
+                error) && imageView) {
+            if (RCDuoRemoteMessage(signer, targetThread,
+                    targetOriginalOptions, exceptionPort, pending,
+                    pendingActive, objcMsgSend, imageView, "layer", 0, 0,
+                    0, 0, 0, &layer, logger, error) && layer) {
+                (void)RCDuoRemoteMessage(signer, targetThread,
+                    targetOriginalOptions, exceptionPort, pending,
+                    pendingActive, objcMsgSend, layer, "removeAllAnimations",
+                    0, 0, 0, 0, 0, NULL, logger, NULL);
+            }
+            (void)RCDuoRemoteMessage(signer, targetThread,
+                targetOriginalOptions, exceptionPort, pending, pendingActive,
+                objcMsgSend, imageView, "removeFromSuperview", 0, 0, 0, 0,
+                0, NULL, logger, NULL);
+        }
+        RCLog(logger, @"RC DUO STOP overlay=hidden window=0x%016llx",
+              foundWindow);
+        return YES;
     }
 
     char table[RCDuoOverlayTableMax] = {0};
     size_t length = 0;
-    const char *path = imagePath.fileSystemRepresentation;
-    size_t pathLength = strlen(path) + 1;
-    if (pathLength >= sizeof(table)) return NO;
-    memcpy(table, path, pathLength);
-    length = pathLength;
 #define RC_DUO_APPEND_TEXT(variable, text) \
     size_t variable = length; \
     memcpy(table + length, text, sizeof(text)); \
@@ -9045,6 +9112,10 @@ static BOOL RCDuoRunOverlay(
         !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
             exceptionPort, pending, pendingActive, objcMsgSend, window,
             "setUserInteractionEnabled:", 1, 0, 0, 0, 0, NULL, logger,
+            error) ||
+        !RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
+            exceptionPort, pending, pendingActive, objcMsgSend, window,
+            "setTag:", 1, (uint64_t)RCDuoOverlayTag, 0, 0, 0, NULL, logger,
             error)) return NO;
 
     if (!RCDuoRemotePhasePause(signer, targetThread, targetOriginalOptions,
@@ -9053,16 +9124,54 @@ static BOOL RCDuoRunOverlay(
             runLoopMode, logger, error, @"phase-1")) return NO;
     if (progress) progress(2);
 
-    uint64_t pathString = 0, image = 0;
-    if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
-            exceptionPort, pending, pendingActive, objcMsgSend, stringClass,
-            "stringWithUTF8String:", 1, buffer, 0, 0, 0, &pathString,
-            logger, error)) return NO;
-    if (pathString && !RCDuoRemoteMessage(
-            signer, targetThread, targetOriginalOptions, exceptionPort,
-            pending, pendingActive, objcMsgSend, imageClass,
-            "imageWithContentsOfFile:", 1, pathString, 0, 0, 0, &image,
-            logger, error)) return NO;
+    uint64_t image = 0;
+    uint64_t iconDataObject = 0;
+    if (iconData.length && dataClass) {
+        NSUInteger iconLength = iconData.length;
+        NSUInteger iconSpills =
+            (iconLength + RCDuoOverlaySpillBytes - 1) /
+            RCDuoOverlaySpillBytes;
+        arguments[0] = iconSpills * RCDuoOverlaySpillBytes;
+        arguments[1] = 0;
+        arguments[2] = 0;
+        if (!RCDuoRemoteDispatch(signer, targetThread,
+                targetOriginalOptions, exceptionPort, pending, pendingActive,
+                mallocFn, arguments, 1, NULL, 0, &result, logger, error,
+                @"icon-malloc")) return NO;
+        uint64_t iconBuffer = result;
+        if (iconBuffer) {
+            const uint8_t *bytes = iconData.bytes;
+            for (NSUInteger spill = 0; spill < iconSpills; ++spill) {
+                uint64_t chunk[10] = {0};
+                size_t remaining = iconLength -
+                    spill * RCDuoOverlaySpillBytes;
+                if (remaining > RCDuoOverlaySpillBytes)
+                    remaining = RCDuoOverlaySpillBytes;
+                memcpy(chunk, bytes + spill * RCDuoOverlaySpillBytes,
+                       remaining);
+                arguments[0] = iconBuffer +
+                    spill * RCDuoOverlaySpillBytes;
+                if (!RCDuoRemoteDispatch(signer, targetThread,
+                        targetOriginalOptions, exceptionPort, pending,
+                        pendingActive, setjmpFn, arguments, 1, chunk, 10,
+                        NULL, logger, error, @"icon-spill")) return NO;
+            }
+            if (!RCDuoRemoteMessage(signer, targetThread,
+                    targetOriginalOptions, exceptionPort, pending,
+                    pendingActive, objcMsgSend, dataClass,
+                    "dataWithBytes:length:", 2, iconBuffer, iconLength, 0,
+                    0, &iconDataObject, logger, error)) return NO;
+            if (iconDataObject && !RCDuoRemoteMessage(signer, targetThread,
+                    targetOriginalOptions, exceptionPort, pending,
+                    pendingActive, objcMsgSend, imageClass, "imageWithData:",
+                    1, iconDataObject, 0, 0, 0, &image, logger, error))
+                return NO;
+            RCLog(logger,
+                @"RC DUO CALL icon_bytes=%lu spills=%lu data=0x%016llx image=0x%016llx",
+                (unsigned long)iconLength, (unsigned long)iconSpills,
+                iconDataObject, image);
+        }
+    }
     if (!image) {
         uint64_t star = 0, configuration = 0;
         if (!RCDuoRemoteMessage(signer, targetThread, targetOriginalOptions,
@@ -9277,7 +9386,8 @@ static BOOL RCDuoRunOverlay(
     return YES;
 }
 
-static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
+static BOOL RCRunDuoRemoteCall(BOOL runOverlay, BOOL stopOverlay,
+                               NSData *iconData,
                                void (^progress)(NSInteger),
                                pid_t *remotePID, krw_log_block_t logger,
                                NSError **error) {
@@ -9773,8 +9883,8 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
     if (runOverlay && validReturnTrap && observedPID == springBoardPID) {
         overlayPassed = RCDuoRunOverlay(
             &pacSigner, targetThread, targetOriginalOptions, exceptionPort,
-            &returnException, &pendingActive, progress, logger,
-            &operationError);
+            &returnException, &pendingActive, iconData, stopOverlay,
+            progress, logger, &operationError);
     } else if (runOverlay && !operationError) {
         operationError = RCError(46, [NSString stringWithFormat:
             @"remote getpid preflight returned %d, expected %d",
@@ -10032,10 +10142,26 @@ cleanup:
 
 BOOL krw_duo_remotecall_getpid(pid_t *remotePID, krw_log_block_t logger,
                                NSError **error) {
-    return RCRunDuoRemoteCall(NO, nil, remotePID, logger, error);
+    return RCRunDuoRemoteCall(NO, NO, nil, nil, remotePID, logger, error);
+}
+
+BOOL krw_duo_remote_call_with_icon(NSData *iconData,
+                                   void (^progress)(NSInteger),
+                                   krw_log_block_t logger,
+                                   NSError **error) {
+    return RCRunDuoRemoteCall(YES, NO, iconData, progress, NULL, logger,
+                              error);
 }
 
 BOOL krw_duo_remote_call(void (^progress)(NSInteger),
                          krw_log_block_t logger, NSError **error) {
-    return RCRunDuoRemoteCall(YES, progress, NULL, logger, error);
+    NSString *path = [NSBundle.mainBundle
+        pathForResource:@"revealer_squircle" ofType:@"png"];
+    NSData *icon = path ? [NSData dataWithContentsOfFile:path] : nil;
+    return RCRunDuoRemoteCall(YES, NO, icon, progress, NULL, logger, error);
+}
+
+BOOL krw_duo_remote_stop(void (^progress)(NSInteger),
+                         krw_log_block_t logger, NSError **error) {
+    return RCRunDuoRemoteCall(YES, YES, nil, progress, NULL, logger, error);
 }

@@ -158,4 +158,18 @@ FOUNDATION_EXPORT BOOL krw_duo_remote_call(
     krw_log_block_t _Nullable logger,
     NSError **error);
 
+/// Same overlay, but sends the supplied image bytes into SpringBoard instead
+/// of asking SpringBoard to read a path from the app bundle.
+FOUNDATION_EXPORT BOOL krw_duo_remote_call_with_icon(
+    NSData * _Nullable iconData,
+    void (^ _Nullable progress)(NSInteger stage),
+    krw_log_block_t _Nullable logger,
+    NSError **error);
+
+/// Hides the tagged overlay window and stops its bounce animations.
+FOUNDATION_EXPORT BOOL krw_duo_remote_stop(
+    void (^ _Nullable progress)(NSInteger stage),
+    krw_log_block_t _Nullable logger,
+    NSError **error);
+
 NS_ASSUME_NONNULL_END

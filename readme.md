@@ -43,13 +43,15 @@ bytes. If a step fails, they try to restore the original bytes. One public
 write is limited to 1 MiB. The caller must supply a mapped kernel address.
 
 For these targets, build with `ARCHS=arm64e`. `RUN TESTS` or `--auto` checks
-a kernel read and an eight-byte write and restore, makes 128 more reads after
-ANE stops, and calls `krw_deinit`. Deinitialization restores the socket queue
-and releases both file descriptors and the locked app page. Five earlier
-physical-device runs passed 50,000 reads and 2,500 write-and-restore cycles
-in total, with no reported operation or cleanup failure. These five runs do
-not measure long-term reliability. The iPhone SE socket route uses addresses
-verified in its exact kernelcache.
+a kernel read and an eight-byte write and restore, then makes 128 more reads
+after ANE stops. In the main Terminus app the verified carrier stays live after
+PASS so `SPRINGBOARD DEMO` can reuse the same KRW session without re-running
+initialization or tearing down ANE. `krw_deinit` restores the socket queue,
+closes the sockets, and unlocks and unmaps the page when a caller releases the
+session. Five earlier physical-device runs passed 50,000 reads and 2,500
+write-and-restore cycles in total, with no reported operation or cleanup
+failure. These five runs do not measure long-term reliability. The iPhone SE
+socket route uses addresses verified in its exact kernelcache.
 
 ### How the stable carrier works
 
@@ -67,9 +69,19 @@ closes the sockets, and unlocks and unmaps the page.
 
 ## Demo
 
-`Demo` contains a SpringBoard remote-call demonstration built on
-Terminus. It installs an animated overlay that remains active after Demo exits.
-Reboot before retrying if `Documents/bulk_session.open` survives a run.
+The main Terminus app includes the SpringBoard RemoteCall flow. After `RUN
+TESTS` reaches PASS, `SPRINGBOARD DEMO` uses the already-loaded exploit to find
+SpringBoard and install the bouncing overlay. `UPLOAD ICON` picks an image from
+Photos, stores a bounded 200x200 representation, and sends the bytes into
+SpringBoard for `UIImage imageWithData:`; without a custom image the bundled
+`revealer_squircle.png` is used. `STOP BOUNCE` enters a fresh RemoteCall
+session, finds the tagged overlay window, hides it, removes its animations, and
+detaches the image view. The standalone `Demo` app exposes the same overlay
+path. Reboot before retrying if `Documents/bulk_session.open` survives a run.
+
+Local validation for this revision covers the WSL cross-build, Mach-O chained
+fixups and ad-hoc signature checks, packaged IPA contents, and static source
+audits. It does not substitute for an Xcode or physical-device run.
 
 ## KASLR slide recovery
 

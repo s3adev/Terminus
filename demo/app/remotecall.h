@@ -7,4 +7,13 @@ NS_ASSUME_NONNULL_BEGIN
 /// Returns 0 on success.
 int rc_run(void (^ _Nullable progress)(NSInteger stage));
 
+/// Same as rc_run, but sends the supplied image bytes into SpringBoard instead
+/// of loading an image path from the target's sandbox. nil keeps the SF Symbol.
+int rc_run_with_icon(NSData * _Nullable iconData,
+                     void (^ _Nullable progress)(NSInteger stage));
+
+/// Hides the overlay window previously installed by rc_run and removes its
+/// bounce animations. Returns 0 on success.
+int rc_stop(void (^ _Nullable progress)(NSInteger stage));
+
 NS_ASSUME_NONNULL_END
