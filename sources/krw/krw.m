@@ -242,6 +242,14 @@ static BOOL UsesComposedExactWrite(const KRWTargetProfile *profile) {
         (profile->capabilities & KRWCapabilityTransientZeroWrite) != 0;
 }
 
+// Only H12 and H18 profiles have a device-validated zero/max store carrier.
+// The single-map s6-family profiles complete the graph with a live handle, so
+// a store through write64_max cannot be bounded by the pinned post-store
+// failure and panics the kernel. Every write path fails closed on those.
+static BOOL KernelWriteCarrierVerified(const KRWTargetProfile *profile) {
+    return UsesComposedExactWrite(profile);
+}
+
 static NSString *ComposedExactWriteRoute(const KRWTargetProfile *profile) {
     return profile && profile->zeroMapCount == 2 ?
         @"h18_zero_max" : @"h12_zero_max";
@@ -2131,6 +2139,14 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         [self emit:[NSString stringWithFormat:
             @"EXACT_SCRATCH SKIP route=%@ transient_target_zero=1",
             ComposedExactWriteRoute(_profile)]];
+    } else if (!usesComposedExact) {
+        // Single-map profiles without the transient zero capability have no
+        // verified store carrier. Preparing the exact scratch graph would run
+        // write64_max during init on a graph that completes with a live handle,
+        // which is the kernel panic reported on iPhone15 s6-family builds.
+        _exactScratchReady = NO;
+        _exactDescriptorVectorNeedsRepair = NO;
+        [self emit:@"EXACT_SCRATCH SKIP route=unverified-write-carrier"];
     } else if (resumeExactScratch) {
         // Diagnostic-only continuation for the same validated boot.  A prior
         // exact-only attempt populated the pinned scratch graph but exhausted
@@ -2385,6 +2401,11 @@ static void KSLideLogToContext(void *opaque, const char *message) {
              loadResult:(KRWModelLoadResult * _Nullable * _Nullable)loadResult
                   error:(NSError **)error {
     if (loadResult) *loadResult = nil;
+    if (!KernelWriteCarrierVerified(_profile)) {
+        return [self fail:
+            @"zero64 is unavailable: this profile has no verified kernel write carrier"
+                         code:72 error:error];
+    }
     if (![self validateAlignedWriteAddress:address error:error]) return NO;
     if (_profile->zeroMapCount == 2 &&
         ![self prepareZeroRedirectScratchWithError:error]) return NO;
@@ -2494,6 +2515,11 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                   loadResult:(KRWModelLoadResult * _Nullable * _Nullable)loadResult
                        error:(NSError **)error {
     if (loadResult) *loadResult = nil;
+    if (!KernelWriteCarrierVerified(_profile)) {
+        return [self fail:
+            @"write64_max is unavailable: this profile has no verified kernel write carrier"
+                         code:72 error:error];
+    }
     if (![self validateMaxWriteAddress:address error:error]) return NO;
     if (_profile->writeLowPlane == 0 || _profile->writeHighPlane == 0) {
         return [self fail:@"write carrier is not pinned for this build"
@@ -2593,6 +2619,11 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                             error:(NSError **)error {
     if (zeroLoadResult) *zeroLoadResult = nil;
     if (maxLoadResult) *maxLoadResult = nil;
+    if (!KernelWriteCarrierVerified(_profile)) {
+        return [self fail:
+            @"bootstrap write is unavailable: this profile has no verified kernel write carrier"
+                         code:72 error:error];
+    }
     if (![self validateAlignedWriteAddress:address error:error]) return NO;
     if (![self zero64AtAddress:address loadResult:zeroLoadResult
                          error:error]) return NO;
@@ -2610,6 +2641,12 @@ static void KSLideLogToContext(void *opaque, const char *message) {
 - (BOOL)prepareExactWriteScratchFromIndex:(NSUInteger)startIndex
                                     error:(NSError **)error {
     _exactScratchReady = NO;
+    if (!KernelWriteCarrierVerified(_profile)) {
+        _exactDescriptorVectorNeedsRepair = NO;
+        return [self fail:
+            @"exact scratch is unavailable: this profile has no verified kernel write carrier"
+                         code:72 error:error];
+    }
     _exactDescriptorVectorNeedsRepair = YES;
     // The exact-write descriptor vector overlaps the read graph's aux and
     // envelope slots. Rebuild the read graph if this path is used later.
@@ -2940,9 +2977,10 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                          value:(uint64_t)value
                          error:(NSError **)error {
     uint64_t exactStart = mach_absolute_time();
-    if (!(self.capabilities & KRWCapabilityArbitraryMappedWrite)) {
+    if (!(self.capabilities & KRWCapabilityArbitraryMappedWrite) ||
+        !KernelWriteCarrierVerified(_profile)) {
         return [self fail:
-            @"write64_exact is unavailable for a read-only profile"
+            @"write64_exact is unavailable: this profile has no verified kernel write carrier"
                          code:72 error:error];
     }
     if (![self validateAlignedWriteAddress:address error:error]) return NO;
@@ -3220,6 +3258,11 @@ static void KSLideLogToContext(void *opaque, const char *message) {
             @"bootstrap read target is not a canonical guarded address: %@",
             Hex64(address)]
                          code:30 error:error];
+    }
+    if (!KernelWriteCarrierVerified(_profile)) {
+        return [self fail:
+            @"read setup is unavailable: this profile has no verified kernel write carrier"
+                         code:31 error:error];
     }
 
     uint64_t f = self.scratchAddress;
@@ -6081,9 +6124,10 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                        size:(size_t)size
                       error:(NSError **)error {
     if (size == 0) return YES;
-    if (!(self.capabilities & KRWCapabilityArbitraryMappedWrite)) {
+    if (!(self.capabilities & KRWCapabilityArbitraryMappedWrite) ||
+        !KernelWriteCarrierVerified(_profile)) {
         return [self fail:
-            @"clean write is unavailable without a sealed arbitrary-write carrier"
+            @"clean write is unavailable: this profile has no verified kernel write carrier"
                          code:71 error:error];
     }
     uint64_t cleanWriteStart = mach_absolute_time();

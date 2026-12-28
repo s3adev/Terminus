@@ -110,6 +110,14 @@ def main() -> None:
     readme = read(ROOT / "readme.md")
     assert "- (BOOL)prefersBulkProof" in engine
     assert "return UsesH12NativeReadCarrier(_profile);" in engine
+    assert "static BOOL KernelWriteCarrierVerified(const KRWTargetProfile *profile)" in engine
+    assert "EXACT_SCRATCH SKIP route=unverified-write-carrier" in engine
+    assert "write64_max is unavailable: this profile has no verified kernel write carrier" in engine
+    assert "zero64 is unavailable: this profile has no verified kernel write carrier" in engine
+    assert "read setup is unavailable: this profile has no verified kernel write carrier" in engine
+    assert "KRW_API READONLY_PROBE BLOCKED" in api
+    assert "kernel I/O blocked: this profile has no verified write/read" in api
+    assert "write proof blocked: this profile has no verified kernel write carrier" in proof_api
     assert '#import "kaslr_slide.h"' in engine
     assert "kslide_resolve(" in engine
     assert "https://x.com/ecc521" in readme

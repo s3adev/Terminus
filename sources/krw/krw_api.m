@@ -82,6 +82,18 @@ static int RunReadOnlyProofLocked(void) {
     if (!gContext.ready) {
         return SetError(KRWStatusNotReady, @"probe requested before init");
     }
+    // The generic read graph prepares its forged context with zero64/write64_max
+    // stores. Profiles without the verified transient zero carrier have no
+    // bounded store path, so even a "read-only" probe would kernel-panic during
+    // setup. Fail closed before any kernel I/O and keep the UI gated.
+    if ((gContext.capabilities & KRWCapabilityTransientZeroWrite) == 0) {
+        [gContext recordAPIEvent:[NSString stringWithFormat:
+            @"KRW_API READONLY_PROBE BLOCKED profile=%@ reason=unverified-write-carrier kernel_io=0",
+            gContext.profileIdentifier]];
+        return SetError(KRWStatusVerificationFailed,
+            @"kernel I/O blocked: this profile has no verified write/read "
+            @"carrier; no kernel writes were issued");
+    }
     uint64_t base = gContext.runtimeKernelBase;
     if (!IsCanonicalKernelAddress(base) || (base & 7) != 0) {
         return SetError(KRWStatusVerificationFailed,
@@ -117,6 +129,10 @@ static int RunProofLocked(void) {
     // reads kernel text so RUN TESTS cannot leave a probe store behind.
     if (![NSProcessInfo.processInfo.arguments containsObject:@"--krw-write-proof"]) {
         return RunReadOnlyProofLocked();
+    }
+    if ((gContext.capabilities & KRWCapabilityTransientZeroWrite) == 0) {
+        return SetError(KRWStatusVerificationFailed,
+            @"write proof blocked: this profile has no verified kernel write carrier");
     }
 
     NSError *proofError = nil;

@@ -49,7 +49,10 @@ PASS so `SPRINGBOARD DEMO` can reuse the same KRW session without re-running
 initialization or tearing down ANE. On non-socket profiles the default
 `RUN TESTS` probe reads the kernel base twice and does not write kernel memory;
 the destructive write/restore regression is opt-in with `--krw-write-proof`.
-`SPRINGBOARD DEMO`, `STOP BOUNCE`, and `UPLOAD ICON` stay hidden until PASS.
+Profiles without the verified transient-zero store carrier (for example the
+single-map `s6` iPhone15 builds) fail closed before any kernel I/O instead of
+preparing scratch or a read context with `write64_max`. `SPRINGBOARD DEMO`,
+`STOP BOUNCE`, and `UPLOAD ICON` stay hidden until PASS.
 `krw_deinit` restores the socket queue,
 closes the sockets, and unlocks and unmaps the page when a caller releases the
 session. Five earlier physical-device runs passed 50,000 reads and 2,500
